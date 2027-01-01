@@ -1,7 +1,15 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { applyLook, createCharacter } from "./character";
-import { DEFAULT_LOOK, EYES, SKIN_TONES, pick } from "./choices";
+import { setHair } from "./hair";
+import {
+  DEFAULT_LOOK,
+  EYES,
+  HAIR_COLORS,
+  HAIR_STYLES,
+  SKIN_TONES,
+  pick,
+} from "./choices";
 
 function meshes(root: THREE.Object3D): THREE.Mesh[] {
   const found: THREE.Mesh[] = [];
@@ -148,7 +156,13 @@ describe("applyLook", () => {
 
   it("uses the first option for an unknown ID", () => {
     const character = createCharacter({ ...DEFAULT_LOOK, skin: "deep" });
-    applyLook(character, { name: "x", skin: "nope", eyes: "nope" });
+    applyLook(character, {
+      name: "x",
+      skin: "nope",
+      eyes: "nope",
+      hairStyle: "nope",
+      hairColor: "nope",
+    });
     expect(new Set(skinColors(character))).toEqual(
       new Set([SKIN_TONES[0].color]),
     );
@@ -171,5 +185,169 @@ describe("applyLook", () => {
     const first = named(character, "eyes").children[0];
     applyLook(character, DEFAULT_LOOK);
     expect(named(character, "eyes").children[0]).toBe(first);
+  });
+});
+
+function hairMeshes(root: THREE.Object3D): THREE.Mesh[] {
+  return meshes(named(root, "hair")).filter((m) => m.userData["hair"]);
+}
+
+function hairColors(root: THREE.Object3D): Set<number> {
+  return new Set(
+    hairMeshes(root).map((m) =>
+      (m.material as THREE.MeshToonMaterial).color.getHex(),
+    ),
+  );
+}
+
+const ALL_HAIR = HAIR_STYLES.flatMap((style) =>
+  HAIR_COLORS.map((color) => [style.id, color.id, color.color] as const),
+);
+
+describe("hair", () => {
+  it("covers all 48 combinations of style and color", () => {
+    expect(ALL_HAIR).toHaveLength(48);
+  });
+
+  it.each(ALL_HAIR)(
+    "builds the style %s in the color %s",
+    (style, color, hex) => {
+      const character = createCharacter({
+        ...DEFAULT_LOOK,
+        hairStyle: style,
+        hairColor: color,
+      });
+      const hair = named(character, "hair");
+      expect(hair.userData["style"]).toBe(style);
+      expect(hairMeshes(character).length).toBeGreaterThanOrEqual(3);
+      expect(hairColors(character)).toEqual(new Set([hex]));
+      // Hair must stay on the head and behind the face.
+      const box = new THREE.Box3().setFromObject(hair);
+      expect(box.max.y).toBeGreaterThan(1.9);
+      expect(box.min.y).toBeGreaterThan(0.5);
+    },
+  );
+
+  it("gives each style a different shape", () => {
+    const sizes = HAIR_STYLES.map((style) => {
+      const character = createCharacter({
+        ...DEFAULT_LOOK,
+        hairStyle: style.id,
+      });
+      const box = new THREE.Box3().setFromObject(named(character, "hair"));
+      return [
+        hairMeshes(character).length,
+        box.min.y.toFixed(2),
+        box.max.y.toFixed(2),
+        box.max.x.toFixed(2),
+      ].join("/");
+    });
+    expect(new Set(sizes).size).toBe(6);
+  });
+
+  it.each(HAIR_STYLES.map((style) => style.id))(
+    "keeps the style %s off the eyes",
+    (id) => {
+      const character = createCharacter({ ...DEFAULT_LOOK, hairStyle: id });
+      const center = new THREE.Box3()
+        .setFromObject(named(character, "eye"))
+        .getCenter(new THREE.Vector3());
+      for (const mesh of hairMeshes(character)) {
+        const box = new THREE.Box3().setFromObject(mesh);
+        expect(box.containsPoint(center)).toBe(false);
+      }
+    },
+  );
+
+  it("does not stack hair models after many changes", () => {
+    const character = createCharacter();
+    const count = (): number => meshes(named(character, "hair")).length;
+    const counts = new Map<string, number>();
+    for (let round = 0; round < 3; round += 1) {
+      for (const style of HAIR_STYLES) {
+        applyLook(character, { ...DEFAULT_LOOK, hairStyle: style.id });
+        counts.set(style.id, counts.get(style.id) ?? count());
+        expect(count()).toBe(counts.get(style.id));
+      }
+    }
+    expect(character.children.filter((c) => c.name === "hair")).toHaveLength(1);
+    expect(meshes(character)).toHaveLength(new Set(meshes(character)).size);
+  });
+
+  it("changes the color without a rebuild and keeps the style", () => {
+    const character = createCharacter({ ...DEFAULT_LOOK, hairStyle: "buns" });
+    const shapes = [...named(character, "hair").children];
+    applyLook(character, {
+      ...DEFAULT_LOOK,
+      hairStyle: "buns",
+      hairColor: "blue",
+    });
+    expect(named(character, "hair").children).toEqual(shapes);
+    expect(hairColors(character)).toEqual(
+      new Set([pick(HAIR_COLORS, "blue").color]),
+    );
+  });
+
+  it("changes the style and keeps the color", () => {
+    const character = createCharacter({ ...DEFAULT_LOOK, hairColor: "red" });
+    applyLook(character, {
+      ...DEFAULT_LOOK,
+      hairColor: "red",
+      hairStyle: "curls",
+    });
+    expect(hairColors(character)).toEqual(
+      new Set([pick(HAIR_COLORS, "red").color]),
+    );
+  });
+
+  it("does not change the face, the skin or the eyes", () => {
+    const character = createCharacter({
+      ...DEFAULT_LOOK,
+      skin: "deep",
+      eyes: "happy",
+    });
+    const eyes = [...named(character, "eyes").children];
+    const face = meshes(character).filter(
+      (m) => m.userData["skin"] || m.parent?.name === "eyes",
+    );
+    const before = face.map((m) =>
+      (m.material as THREE.MeshToonMaterial).color.getHex(),
+    );
+    applyLook(character, {
+      ...DEFAULT_LOOK,
+      skin: "deep",
+      eyes: "happy",
+      hairStyle: "waves",
+      hairColor: "black",
+    });
+    expect(named(character, "eyes").children).toEqual(eyes);
+    expect(
+      face.map((m) => (m.material as THREE.MeshToonMaterial).color.getHex()),
+    ).toEqual(before);
+  });
+
+  it("frees the old hair shapes when the style changes", () => {
+    const character = createCharacter();
+    const old = hairMeshes(character)[0] as THREE.Mesh;
+    let freed = false;
+    old.geometry.addEventListener("dispose", () => {
+      freed = true;
+    });
+    applyLook(character, { ...DEFAULT_LOOK, hairStyle: "bob" });
+    expect(freed).toBe(true);
+  });
+
+  it("uses the first option for an unknown ID and the ponytail for an unknown style", () => {
+    const character = createCharacter({ ...DEFAULT_LOOK, hairStyle: "bob" });
+    applyLook(character, {
+      ...DEFAULT_LOOK,
+      hairStyle: "nope",
+      hairColor: "nope",
+    });
+    expect(named(character, "hair").userData["style"]).toBe("ponytail");
+    expect(hairColors(character)).toEqual(new Set([HAIR_COLORS[0].color]));
+    setHair(character, "unknown", 0x123456);
+    expect(named(character, "ponytail")).toBeDefined();
+    expect(hairColors(character)).toEqual(new Set([0x123456]));
   });
 });

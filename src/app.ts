@@ -1,5 +1,7 @@
 import {
   EYES,
+  HAIR_COLORS,
+  HAIR_STYLES,
   NAMES,
   SKIN_TONES,
   pick,
@@ -85,7 +87,7 @@ interface GroupSpec {
   showText: boolean;
 }
 
-const GROUPS: readonly GroupSpec[] = [
+const FACE_GROUPS: readonly GroupSpec[] = [
   {
     category: "name",
     label: STRINGS.nameGroup,
@@ -105,6 +107,23 @@ const GROUPS: readonly GroupSpec[] = [
     label: STRINGS.eyesGroup,
     icon: STRINGS.eyesGroupIcon,
     options: EYES,
+    showText: false,
+  },
+];
+
+const HAIR_GROUPS: readonly GroupSpec[] = [
+  {
+    category: "hairStyle",
+    label: STRINGS.hairStyleGroup,
+    icon: STRINGS.hairStyleGroupIcon,
+    options: HAIR_STYLES,
+    showText: false,
+  },
+  {
+    category: "hairColor",
+    label: STRINGS.hairColorGroup,
+    icon: STRINGS.hairColorGroupIcon,
+    options: HAIR_COLORS,
     showText: false,
   },
 ];
@@ -181,19 +200,24 @@ function buildChoiceGroup(
   };
 }
 
-// Builds the choice panel. The returned function shows a look.
-function buildChoicePanel(actions: AppActions): {
+// Builds one choice panel. The returned function shows a look.
+function buildChoicePanel(
+  actions: AppActions,
+  groups: readonly GroupSpec[],
+  className: string,
+  id: string,
+): {
   node: HTMLElement;
   show: (look: Look) => void;
 } {
-  const node = element("div", "choice-panel", "choice-panel");
+  const node = element("div", `choice-panel ${className}`, id);
   const refreshers = new Map<Category, (id: string) => void>();
   const show = (look: Look): void => {
     for (const [category, refresh] of refreshers) {
       refresh(look[category]);
     }
   };
-  for (const spec of GROUPS) {
+  for (const spec of groups) {
     const group = buildChoiceGroup(spec, (id) =>
       show(actions.choose(spec.category, id)),
     );
@@ -206,7 +230,7 @@ function buildChoicePanel(actions: AppActions): {
 function buildCreatorScreen(
   actions: AppActions,
   onBack: () => void,
-): { screen: HTMLElement; panel: { show: (look: Look) => void } } {
+): { screen: HTMLElement; show: (look: Look) => void } {
   const screen = element("section", "screen screen-creator", "creator-screen");
   const heading = element("h2", "creator-title", "creator-title");
   heading.textContent = STRINGS.creatorTitle;
@@ -226,16 +250,33 @@ function buildCreatorScreen(
     onBack,
   );
   back.classList.add("control-back");
-  const panel = buildChoicePanel(actions);
-  screen.append(heading, panel.node, bar, back);
-  return { screen, panel };
+  const face = buildChoicePanel(
+    actions,
+    FACE_GROUPS,
+    "panel-face",
+    "choice-panel",
+  );
+  const hair = buildChoicePanel(
+    actions,
+    HAIR_GROUPS,
+    "panel-hair",
+    "hair-panel",
+  );
+  screen.append(heading, face.node, hair.node, bar, back);
+  return {
+    screen,
+    show(look: Look): void {
+      face.show(look);
+      hair.show(look);
+    },
+  };
 }
 
 // Builds the title screen and the creator screen inside root.
 export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   let current: ScreenName = "title";
   const title = buildTitleScreen(() => handle.show("creator"));
-  const { screen: creator, panel } = buildCreatorScreen(actions, () =>
+  const { screen: creator, show: showLook } = buildCreatorScreen(actions, () =>
     handle.show("title"),
   );
   const handle: AppHandle = {
@@ -247,7 +288,7 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
     },
   };
   root.append(title, creator);
-  panel.show(actions.look());
+  showLook(actions.look());
   handle.show("title");
 
   document.addEventListener("keydown", (event) => {

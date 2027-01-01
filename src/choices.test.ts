@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LOOK,
   EYES,
+  HAIR_COLORS,
+  HAIR_STYLES,
   NAMES,
   SKIN_TONES,
   isValidChoice,
@@ -11,7 +13,13 @@ import {
   type Category,
 } from "./choices";
 
-const CATEGORIES: Category[] = ["name", "skin", "eyes"];
+const CATEGORIES: Category[] = [
+  "name",
+  "skin",
+  "eyes",
+  "hairStyle",
+  "hairColor",
+];
 
 describe("option lists", () => {
   it("has a short list of names, four skin tones and three eye options", () => {
@@ -43,6 +51,8 @@ describe("option lists", () => {
       name: NAMES[0].id,
       skin: SKIN_TONES[0].id,
       eyes: EYES[0].id,
+      hairStyle: HAIR_STYLES[0].id,
+      hairColor: HAIR_COLORS[0].id,
     });
   });
 });
@@ -53,13 +63,23 @@ describe("withChoice", () => {
       optionsOf(category).map((option) => [category, option.id] as const),
     ),
   )("accepts %s option %s and keeps the other values", (category, id) => {
-    const start = { name: "cloud", skin: "deep", eyes: "happy" };
+    const start = {
+      ...DEFAULT_LOOK,
+      name: "cloud",
+      skin: "deep",
+      eyes: "happy",
+    };
     const next = withChoice(start, category, id);
     expect(next[category]).toBe(id);
     for (const other of CATEGORIES.filter((c) => c !== category)) {
       expect(next[other]).toBe(start[other]);
     }
-    expect(start).toEqual({ name: "cloud", skin: "deep", eyes: "happy" });
+    expect(start).toEqual({
+      ...DEFAULT_LOOK,
+      name: "cloud",
+      skin: "deep",
+      eyes: "happy",
+    });
   });
 
   it.each(["", "unknown", "STAR", "__proto__", "constructor", " star"])(
@@ -94,6 +114,43 @@ describe("withChoice", () => {
       expect(isValidChoice(value, "star")).toBe(false);
     },
   );
+});
+
+describe("hair options", () => {
+  it("has six styles and exactly eight colors", () => {
+    expect(HAIR_STYLES.map((style) => style.id)).toEqual([
+      "ponytail",
+      "bob",
+      "waves",
+      "buns",
+      "braids",
+      "curls",
+    ]);
+    expect(HAIR_COLORS).toHaveLength(8);
+    expect(new Set(HAIR_COLORS.map((c) => c.color)).size).toBe(8);
+  });
+
+  it("keeps style and color independent", () => {
+    const start = withChoice(DEFAULT_LOOK, "hairStyle", "braids");
+    const next = withChoice(start, "hairColor", "mint");
+    expect(next).toEqual({
+      ...DEFAULT_LOOK,
+      hairStyle: "braids",
+      hairColor: "mint",
+    });
+    expect(withChoice(next, "hairStyle", "bob").hairColor).toBe("mint");
+    expect(withChoice(next, "hairColor", "red").hairStyle).toBe("braids");
+  });
+
+  it("does not put coins or prices into a look", () => {
+    expect(Object.keys(DEFAULT_LOOK).sort()).toEqual([
+      "eyes",
+      "hairColor",
+      "hairStyle",
+      "name",
+      "skin",
+    ]);
+  });
 });
 
 describe("pick", () => {

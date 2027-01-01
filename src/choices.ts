@@ -5,7 +5,7 @@ export interface Option {
   readonly id: string;
   readonly label: string;
   readonly icon: string;
-  // A swatch color. Only skin tones have one.
+  // A swatch color. Only skin tones and hair colors have one.
   readonly color?: number;
 }
 
@@ -13,13 +13,19 @@ export interface SkinOption extends Option {
   readonly color: number;
 }
 
-export type Category = "name" | "skin" | "eyes";
+export interface HairColorOption extends Option {
+  readonly color: number;
+}
+
+export type Category = "name" | "skin" | "eyes" | "hairStyle" | "hairColor";
 
 // A look holds one option ID for each category.
 export interface Look {
   readonly name: string;
   readonly skin: string;
   readonly eyes: string;
+  readonly hairStyle: string;
+  readonly hairColor: string;
 }
 
 export type NonEmpty<T> = readonly [T, ...T[]];
@@ -47,16 +53,42 @@ export const EYES: NonEmpty<Option> = [
   { id: "happy", label: STRINGS.eyes.happy, icon: "◠" },
 ];
 
+// The six shapes come from docs/concept/variants.png.
+export const HAIR_STYLES: NonEmpty<Option> = [
+  { id: "ponytail", label: STRINGS.hairStyles.ponytail, icon: "↝" },
+  { id: "bob", label: STRINGS.hairStyles.bob, icon: "▼" },
+  { id: "waves", label: STRINGS.hairStyles.waves, icon: "∿" },
+  { id: "buns", label: STRINGS.hairStyles.buns, icon: "◉◉" },
+  { id: "braids", label: STRINGS.hairStyles.braids, icon: "≋" },
+  { id: "curls", label: STRINGS.hairStyles.curls, icon: "@" },
+];
+
+// The PRD asks for exactly eight colors. The image shows only six swatches.
+export const HAIR_COLORS: NonEmpty<HairColorOption> = [
+  { id: "pink", label: STRINGS.hairColors.pink, icon: "", color: 0xf7a8c8 },
+  { id: "purple", label: STRINGS.hairColors.purple, icon: "", color: 0xb69be6 },
+  { id: "blonde", label: STRINGS.hairColors.blonde, icon: "", color: 0xf2d08a },
+  { id: "brown", label: STRINGS.hairColors.brown, icon: "", color: 0x8a5a3c },
+  { id: "blue", label: STRINGS.hairColors.blue, icon: "", color: 0x86aee8 },
+  { id: "black", label: STRINGS.hairColors.black, icon: "", color: 0x3a3340 },
+  { id: "red", label: STRINGS.hairColors.red, icon: "", color: 0xe0524f },
+  { id: "mint", label: STRINGS.hairColors.mint, icon: "", color: 0x8fdcbc },
+];
+
 const OPTIONS: Record<Category, NonEmpty<Option>> = {
   name: NAMES,
   skin: SKIN_TONES,
   eyes: EYES,
+  hairStyle: HAIR_STYLES,
+  hairColor: HAIR_COLORS,
 };
 
 export const DEFAULT_LOOK: Look = {
   name: NAMES[0].id,
   skin: SKIN_TONES[0].id,
   eyes: EYES[0].id,
+  hairStyle: HAIR_STYLES[0].id,
+  hairColor: HAIR_COLORS[0].id,
 };
 
 export function optionsOf(category: Category): NonEmpty<Option> {

@@ -1,3 +1,4 @@
+import { DEFAULT_LOOK } from "./choices";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createPreview, fitDistance, TURN_STEP } from "./preview";
@@ -35,10 +36,17 @@ describe("createPreview", () => {
     const preview = createPreview(1280, 720);
     preview.turnBy(2);
     settle(preview);
-    preview.setLook({ name: "star", skin: "deep", eyes: "happy" });
+    preview.setLook({
+      ...DEFAULT_LOOK,
+      skin: "deep",
+      eyes: "happy",
+      hairStyle: "curls",
+    });
     expect(preview.yawDegrees()).toBe(90);
     const eyes = preview.character.getObjectByName("eyes");
     expect(eyes?.userData["style"]).toBe("happy");
+    const hair = preview.character.getObjectByName("hair");
+    expect(hair?.userData["style"]).toBe("curls");
     expect(preview.scene.getObjectByName("character")).toBe(preview.character);
   });
 
