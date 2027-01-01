@@ -119,6 +119,7 @@ function buildFace(): THREE.Group {
       [side * 0.3, 1.42, 0.36],
       [1, 0.6, 0.3],
     );
+    blush.name = "blush";
     blush.rotation.y = side * 0.7;
     face.add(blush);
   }

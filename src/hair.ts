@@ -52,10 +52,12 @@ function sideLocks(length: number, y: number): THREE.Mesh[] {
 function ponytail(): THREE.Object3D[] {
   const group = new THREE.Group();
   group.name = "ponytail";
-  group.position.set(0, 2.05, -0.5);
-  group.rotation.x = 0.25;
-  group.add(tie([0, 0, 0]));
-  const tail = hairPart(new THREE.ConeGeometry(0.22, 1.1, 6), [0, -0.55, 0]);
+  // The tail starts high and swings to one side. The player sees it from the front.
+  group.position.set(0.26, 2.02, -0.34);
+  group.rotation.set(0.12, 0, 0.42);
+  group.add(tie([-0.08, 0.1, 0.08]));
+  group.add(hairPart(ball(0.2), [0.06, 0.04, 0]));
+  const tail = hairPart(new THREE.ConeGeometry(0.22, 1, 6), [0.06, -0.45, 0]);
   tail.rotation.x = Math.PI;
   group.add(tail);
   return [...sideLocks(0.5, 1.42), group];
@@ -63,22 +65,34 @@ function ponytail(): THREE.Object3D[] {
 
 function bob(): THREE.Object3D[] {
   const sides = [-1, 1].map((side) =>
-    hairPart(ball(0.3), [side * 0.42, 1.42, -0.02], [0.6, 1.1, 1.5]),
+    hairPart(ball(0.3), [side * 0.47, 1.42, -0.06], [0.5, 1.1, 1.25]),
   );
-  return [hairPart(ball(0.56), [0, 1.38, -0.12], [1, 0.95, 0.9]), ...sides];
+  // The back stays behind the neck. It must not cover the chin.
+  return [hairPart(ball(0.56), [0, 1.38, -0.28], [1, 0.95, 0.7]), ...sides];
 }
 
-// Round lumps along a path make a wave or a braid.
-function chain(
-  side: number,
-  count: number,
-  radius: number,
-  wiggle: number,
-): THREE.Mesh[] {
-  return Array.from({ length: count }, (_, i) =>
+interface ChainShape {
+  readonly radius: number;
+  readonly wiggle: number;
+  // The depth of the first lump and the change for each next lump.
+  readonly z: number;
+  readonly lean: number;
+}
+
+const WAVE: ChainShape = { radius: 0.17, wiggle: 0.08, z: -0.02, lean: -0.02 };
+// A braid hangs in front of the arm.
+const BRAID: ChainShape = { radius: 0.1, wiggle: 0, z: 0.1, lean: 0.04 };
+
+// Five round lumps along a path make a wave or a braid.
+function chain(side: number, shape: ChainShape): THREE.Mesh[] {
+  return Array.from({ length: 5 }, (_, i) =>
     hairPart(
-      ball(radius),
-      [side * (0.44 + (i % 2) * wiggle), 1.36 - i * 0.14, -0.02 - i * 0.02],
+      ball(shape.radius),
+      [
+        side * (0.44 + (i % 2) * shape.wiggle),
+        1.36 - i * 0.14,
+        shape.z + i * shape.lean,
+      ],
       [1, 0.9, 1],
     ),
   );
@@ -89,7 +103,7 @@ function waves(): THREE.Object3D[] {
     new THREE.CylinderGeometry(0.42, 0.34, 0.9, 8),
     [0, 1.08, -0.28],
   );
-  return [back, ...chain(-1, 5, 0.17, 0.08), ...chain(1, 5, 0.17, 0.08)];
+  return [back, ...chain(-1, WAVE), ...chain(1, WAVE)];
 }
 
 function buns(): THREE.Object3D[] {
@@ -101,8 +115,8 @@ function buns(): THREE.Object3D[] {
 }
 
 function braids(): THREE.Object3D[] {
-  const ties = [-1, 1].map((side) => tie([side * 0.46, 0.74, -0.14]));
-  return [...chain(-1, 5, 0.1, 0), ...chain(1, 5, 0.1, 0), ...ties];
+  const ties = [-1, 1].map((side) => tie([side * 0.44, 0.7, 0.28]));
+  return [...chain(-1, BRAID), ...chain(1, BRAID), ...ties];
 }
 
 function curls(): THREE.Object3D[] {
