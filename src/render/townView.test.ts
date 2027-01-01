@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
 import { distance } from "../logic/geometry";
+import { TRIGGER_RADIUS, buildShops } from "../logic/shops";
 import { TOWN, bankSide } from "../logic/townMap";
 import { DECK_HEIGHT, MARK_HOUSE } from "./townScene";
 import {
@@ -188,5 +189,103 @@ describe("town view overhead test view", () => {
     expect(distance(view.walker, door)).toBeLessThan(0.5);
     expect(bankSide(TOWN, view.walker)).toBe(-1);
     view.setOverhead(false);
+  });
+});
+
+describe("town view shop doors", () => {
+  const shops = buildShops(TOWN);
+  const run = (v: TownView, seconds: number): void => {
+    for (let i = 0; i < seconds * 30; i += 1) {
+      v.step(1 / 30);
+    }
+  };
+  const ndcOf = (v: TownView, p: { x: number; z: number }) => {
+    v.camera.updateMatrixWorld();
+    return new THREE.Vector3(p.x, 0, p.z).project(v.camera);
+  };
+
+  for (const shop of shops) {
+    it(`opens the ${shop.id} once, stops the town and returns outside the same door`, () => {
+      const opened: string[] = [];
+      const v = createTownView(1280, 720, TOWN, (id) => opened.push(id));
+      v.setLook({ ...DEFAULT_LOOK, hairColor: "blue" });
+      const before = v.character.children.length;
+      v.setOverhead(true);
+      const ndc = ndcOf(v, shop.exit);
+      // A click only sets a route. It does not open the room.
+      expect(v.click(ndc.x, ndc.y)).toBe(true);
+      expect(opened).toEqual([]);
+      expect(v.roomOpen()).toBe(false);
+      run(v, 60);
+      expect(opened).toEqual([shop.id]);
+      expect(v.roomOpen()).toBe(true);
+
+      // Input has no effect while the room is open.
+      const at = { x: v.walker.x, z: v.walker.z };
+      v.press("ArrowUp", true);
+      expect(v.click(0, 0)).toBe(false);
+      v.step(1);
+      expect(v.walker.route).toEqual([]);
+      expect({ x: v.walker.x, z: v.walker.z }).toEqual(at);
+      expect(opened).toHaveLength(1);
+
+      // The exit puts the character on the door anchor, facing away.
+      v.leaveRoom();
+      expect(v.roomOpen()).toBe(false);
+      expect(distance(v.walker, shop.exit)).toBe(0);
+      expect(v.walker.heading).toBe(shop.exitHeading);
+      expect(v.walker.route).toEqual([]);
+      expect(v.character.children).toHaveLength(before);
+      // The held key from the room does not carry over. No second entry.
+      run(v, 1);
+      expect(distance(v.walker, shop.exit)).toBe(0);
+      expect(opened).toHaveLength(1);
+
+      // Walk away, then come back for a second visit.
+      v.setOverhead(false);
+      v.press("ArrowUp", true);
+      run(v, 1);
+      v.press("ArrowUp", false);
+      expect(distance(v.walker, shop.exit)).toBeGreaterThan(TRIGGER_RADIUS);
+      v.setOverhead(true);
+      const back = ndcOf(v, shop.exit);
+      expect(v.click(back.x, back.y)).toBe(true);
+      run(v, 20);
+      expect(opened).toEqual([shop.id, shop.id]);
+      v.leaveRoom();
+      expect(distance(v.walker, shop.exit)).toBe(0);
+    });
+  }
+
+  it("keeps the look and ignores a leave call when no room is open", () => {
+    const v = createTownView(1280, 720);
+    v.leaveRoom();
+    expect(distance(v.walker, TOWN.spawn)).toBe(0);
+    expect(v.roomOpen()).toBe(false);
+  });
+
+  it("clears an open room when a new visit starts", () => {
+    const v = createTownView(1280, 720);
+    Object.assign(v.walker, shops[0]!.exit);
+    v.step(0);
+    expect(v.roomOpen()).toBe(true);
+    v.toSquare();
+    expect(v.roomOpen()).toBe(false);
+  });
+
+  it("marks the two doors with different signs above the door", () => {
+    const v = createTownView(1280, 720);
+    const signs = shops.map((shop) =>
+      v.scene.getObjectByName(`sign-${shop.id}`),
+    );
+    for (const [i, sign] of signs.entries()) {
+      const shop = shops[i]!;
+      expect(sign).toBeDefined();
+      expect(sign!.position.x).toBe(shop.exit.x);
+      expect(sign!.position.z).toBe(shop.exit.z);
+      expect(sign!.position.y).toBeGreaterThan(3);
+    }
+    expect(signs[0]!.children).toHaveLength(5);
+    expect(signs[1]!.children).toHaveLength(4);
   });
 });

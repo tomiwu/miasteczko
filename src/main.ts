@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { mountApp } from "./app";
+import { mountApp, type AppHandle } from "./app";
 import { createDraft } from "./draft";
 import { createPreview } from "./preview";
+import { TOWN } from "./logic/townMap";
 import { createTownView, type TownView } from "./render/townView";
 import { STRINGS } from "./strings";
 import "./style.css";
@@ -26,7 +27,7 @@ if (root && viewport) {
   const draft = createDraft();
   // The town builds on the first visit. The title screen opens faster.
   let town: TownView | undefined;
-  const app = mountApp(root, {
+  const app: AppHandle = mountApp(root, {
     turnBy: (steps) => preview.turnBy(steps),
     look: () => draft.look(),
     choose(category, id) {
@@ -35,18 +36,28 @@ if (root && viewport) {
       return draft.look();
     },
     enterTown() {
-      town ??= createTownView(...sizeOf());
+      town ??= createTownView(...sizeOf(), TOWN, (shop) => {
+        app.openRoom(shop);
+        setSceneLabel();
+      });
       town.setLook(draft.look());
       town.setOverhead(
         new URLSearchParams(window.location.search).get("view") === "overhead",
       );
       town.toSquare();
     },
+    leaveRoom: () => town?.leaveRoom(),
   });
   const inTown = (): TownView | undefined =>
     app.current() === "town" ? town : undefined;
   const setSceneLabel = (): void => {
-    const label = inTown() ? STRINGS.townSceneLabel : STRINGS.sceneLabel;
+    const labels = {
+      town: STRINGS.townSceneLabel,
+      room: STRINGS.roomSceneLabel,
+      title: STRINGS.sceneLabel,
+      creator: STRINGS.sceneLabel,
+    };
+    const label = labels[app.current()];
     viewport.setAttribute("aria-label", label);
   };
   setSceneLabel();
@@ -80,7 +91,8 @@ if (root && viewport) {
   const loop = (time: number): void => {
     const delta = Math.min((time - lastTime) / 1000, 0.1);
     lastTime = time;
-    const active = inTown();
+    // The town is drawn behind a room. It does not move while a room is open.
+    const active = inTown() ?? (app.current() === "room" ? town : undefined);
     setSceneLabel();
     if (active) {
       active.step(delta);

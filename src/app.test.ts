@@ -7,11 +7,13 @@ import { STRINGS } from "./strings";
 function makeActions(
   turnBy: () => void,
   enterTown: () => void = () => undefined,
+  leaveRoom: () => void = () => undefined,
 ): AppActions {
   const draft = createDraft();
   return {
     turnBy,
     enterTown,
+    leaveRoom,
     look: () => draft.look(),
     choose(category, id) {
       draft.choose(category, id);
@@ -257,5 +259,70 @@ describe("mountApp", () => {
       click("choice-eyes-happy");
       expect(choose).toHaveBeenCalledWith("eyes", "happy");
     });
+  });
+});
+
+describe("shop room screen", () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="app"></main>';
+  });
+
+  function openTown(leaveRoom = vi.fn(), enterTown = vi.fn()) {
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      makeActions(vi.fn(), enterTown, leaveRoom),
+    );
+    click("start-button");
+    click("town-button");
+    return app;
+  }
+
+  it("marks each shop in the town with an icon and an invented name", () => {
+    openTown();
+    const tags = [...document.querySelectorAll<HTMLElement>(".shop-tag")];
+    expect(tags.map((t) => t.dataset["shop"])).toEqual(["salon", "clothes"]);
+    for (const tag of tags) {
+      const text = STRINGS.shops[tag.dataset["shop"] as "salon" | "clothes"];
+      expect(tag.textContent).toBe(`${text.icon} ${text.name}`);
+    }
+  });
+
+  for (const shop of ["salon", "clothes"] as const) {
+    it(`opens the ${shop} room with an exit and returns without a restart`, () => {
+      const leaveRoom = vi.fn();
+      const enterTown = vi.fn();
+      const app = openTown(leaveRoom, enterTown);
+      app.openRoom(shop);
+      expect(app.current()).toBe("room");
+      expect(document.getElementById("room-screen")?.hidden).toBe(false);
+      expect(document.getElementById("town-screen")?.hidden).toBe(true);
+      expect(document.getElementById("room-name")?.textContent).toBe(
+        STRINGS.shops[shop].name,
+      );
+      expect(document.getElementById("room-icon")?.textContent).toBe(
+        STRINGS.shops[shop].icon,
+      );
+      const exit = document.getElementById("room-exit") as HTMLElement;
+      expect(exit.getAttribute("aria-label")).toBe(STRINGS.exit);
+      expect(exit.textContent).toContain(STRINGS.exitIcon);
+      click("room-exit");
+      expect(app.current()).toBe("town");
+      expect(leaveRoom).toHaveBeenCalledTimes(1);
+      // The town does not restart on the square.
+      expect(enterTown).toHaveBeenCalledTimes(1);
+      expect(document.getElementById("room-screen")?.hidden).toBe(true);
+      expect(document.getElementById("town-screen")?.hidden).toBe(false);
+    });
+  }
+
+  it("ignores the arrow keys in a room", () => {
+    const turnBy = vi.fn();
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      makeActions(turnBy),
+    );
+    app.openRoom("salon");
+    press("ArrowLeft");
+    expect(turnBy).not.toHaveBeenCalled();
   });
 });

@@ -10,9 +10,10 @@ import {
   type Look,
   type Option,
 } from "./choices";
+import type { ShopId } from "./logic/shops";
 import { STRINGS } from "./strings";
 
-export type ScreenName = "title" | "creator" | "town";
+export type ScreenName = "title" | "creator" | "town" | "room";
 
 export interface AppActions {
   turnBy(steps: number): void;
@@ -22,11 +23,15 @@ export interface AppActions {
   choose(category: Category, id: string): Look;
   // Puts the character on the market square when the town screen opens.
   enterTown(): void;
+  // Puts the character outside the door when the player leaves a room.
+  leaveRoom(): void;
 }
 
 export interface AppHandle {
   current(): ScreenName;
   show(screen: ScreenName): void;
+  // Opens the room of one shop. The town screen stays hidden until exit.
+  openRoom(shop: ShopId): void;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -229,13 +234,54 @@ function buildChoicePanel(
   return { node, show };
 }
 
+// A label with an icon and a short name. It is not a control.
+function shopTag(shop: ShopId, className: string): HTMLElement {
+  const text = STRINGS.shops[shop];
+  const tag = element("p", className);
+  tag.dataset["shop"] = shop;
+  tag.textContent = `${text.icon} ${text.name}`;
+  return tag;
+}
+
+function buildRoomScreen(onExit: () => void): {
+  screen: HTMLElement;
+  show: (shop: ShopId) => void;
+} {
+  const screen = element("section", "screen screen-room", "room-screen");
+  const icon = element("p", "room-icon", "room-icon");
+  icon.setAttribute("aria-hidden", "true");
+  const name = element("h2", "room-name", "room-name");
+  const kind = element("p", "room-kind", "room-kind");
+  const exit = iconButton(
+    "room-exit",
+    STRINGS.exitIcon,
+    STRINGS.exit,
+    onExit,
+    STRINGS.exit,
+  );
+  exit.classList.add("control-back");
+  screen.append(icon, name, kind, exit);
+  return {
+    screen,
+    show(shop: ShopId): void {
+      const text = STRINGS.shops[shop];
+      screen.dataset["shop"] = shop;
+      icon.textContent = text.icon;
+      name.textContent = text.name;
+      kind.textContent = text.kind;
+    },
+  };
+}
+
 function buildTownScreen(onBack: () => void): HTMLElement {
   const screen = element("section", "screen screen-town", "town-screen");
   const back = iconButton("town-back", STRINGS.backIcon, STRINGS.back, onBack);
   back.classList.add("control-back");
   const hint = element("p", "town-hint", "town-hint");
   hint.textContent = `${STRINGS.townHintIcon} ${STRINGS.townHint}`;
-  screen.append(back, hint);
+  const legend = element("div", "town-legend", "town-legend");
+  legend.append(shopTag("salon", "shop-tag"), shopTag("clothes", "shop-tag"));
+  screen.append(back, hint, legend);
   return screen;
 }
 
@@ -303,19 +349,32 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
     () => handle.show("town"),
   );
   const town = buildTownScreen(() => handle.show("creator"));
+  const room = buildRoomScreen(() => {
+    // The exit puts the character outside the door. It does not restart the town.
+    showOnly("town");
+    actions.leaveRoom();
+  });
+  const showOnly = (screen: ScreenName): void => {
+    current = screen;
+    title.hidden = screen !== "title";
+    creator.hidden = screen !== "creator";
+    town.hidden = screen !== "town";
+    room.screen.hidden = screen !== "room";
+  };
   const handle: AppHandle = {
     current: () => current,
     show(screen: ScreenName): void {
-      current = screen;
-      title.hidden = screen !== "title";
-      creator.hidden = screen !== "creator";
-      town.hidden = screen !== "town";
+      showOnly(screen);
       if (screen === "town") {
         actions.enterTown();
       }
     },
+    openRoom(shop: ShopId): void {
+      room.show(shop);
+      showOnly("room");
+    },
   };
-  root.append(title, creator, town);
+  root.append(title, creator, town, room.screen);
   showLook(actions.look());
   handle.show("title");
 

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Box, Point } from "../logic/geometry";
+import { buildShops, type ShopId } from "../logic/shops";
 import {
   DOOR_GAP,
   inRiver,
@@ -165,6 +166,66 @@ function buildDoor(box: Box, door: Point, group: THREE.Group): void {
   knob.position.set(0.11, -0.1, 0.44);
 }
 
+// A round sign above a shop door. Its picture is a shape, not text.
+// The salon shows scissors. The clothes shop shows a shirt.
+const SIGN_HEIGHT = 3.9;
+const SIGN_PICTURES: Record<ShopId, (sign: THREE.Group) => void> = {
+  salon(sign) {
+    for (const turn of [0.4, -0.4]) {
+      const blade = outlined(
+        new THREE.BoxGeometry(0.22, 1.5, 0.1),
+        0xffffff,
+        sign,
+      );
+      blade.position.z = 0.12;
+      blade.rotation.z = turn;
+    }
+    for (const x of [-0.42, 0.42]) {
+      const ring = outlined(
+        new THREE.TorusGeometry(0.22, 0.07, 6, 10),
+        0xffffff,
+        sign,
+      );
+      ring.position.set(x, -0.62, 0.12);
+    }
+  },
+  clothes(sign) {
+    const body = outlined(new THREE.BoxGeometry(0.8, 1, 0.1), 0xffffff, sign);
+    body.position.z = 0.12;
+    for (const side of [-1, 1]) {
+      const sleeve = outlined(
+        new THREE.BoxGeometry(0.6, 0.3, 0.1),
+        0xffffff,
+        sign,
+      );
+      sleeve.position.set(side * 0.62, 0.38, 0.12);
+      sleeve.rotation.z = side * -0.5;
+    }
+  },
+};
+const SIGN_COLORS: Record<ShopId, number> = {
+  salon: 0xff8fb1,
+  clothes: 0x7ec8e8,
+};
+
+function buildShopSigns(map: TownMap, group: THREE.Group): void {
+  for (const shop of buildShops(map)) {
+    const { boundary } = shop.site;
+    const out = { x: shop.exit.x - boundary.x, z: shop.exit.z - boundary.z };
+    const sign = new THREE.Group();
+    sign.name = `sign-${shop.id}`;
+    outlined(
+      new THREE.CylinderGeometry(1.2, 1.2, 0.15, 16).rotateX(Math.PI / 2),
+      SIGN_COLORS[shop.id],
+      sign,
+    );
+    SIGN_PICTURES[shop.id](sign);
+    sign.position.set(shop.exit.x, SIGN_HEIGHT, shop.exit.z);
+    sign.rotation.y = Math.atan2(out.x, out.z);
+    group.add(sign);
+  }
+}
+
 function buildHouse(box: Box, index: number, group: THREE.Group): void {
   block(box, 3, HOUSE_COLORS[index % HOUSE_COLORS.length] as number, group);
   roof(box, 3, 2.2, ROOF_COLORS[index % ROOF_COLORS.length] as number, group);
@@ -264,6 +325,7 @@ export function buildTownScene(map: TownMap): THREE.Group {
       buildHouse(site.boundary, i, group);
       buildDoor(site.boundary, site.door, group);
     });
+  buildShopSigns(map, group);
   for (const pool of map.pools) {
     block(pool, 0.3, 0x5cc8e8, group);
   }

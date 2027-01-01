@@ -258,3 +258,40 @@ body,
   font-size: 28px;
   font-weight: bold;
 }
+
+.town-legend {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shop-tag {
+  padding: 8px 24px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.screen-room {
+  justify-content: center;
+  gap: 16px;
+  background: linear-gradient(160deg, #fff3b8, #ffe3f1 55%, #e2d4f5);
+  pointer-events: auto;
+}
+
+.room-icon {
+  font-size: 160px;
+}
+
+.room-name {
+  font-size: 72px;
+  color: #b0579a;
+}
+
+.room-kind {
+  font-size: 36px;
+}

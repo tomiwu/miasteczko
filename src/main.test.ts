@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import type { Camera, Scene } from "three";
 import { TOWN } from "./logic/townMap";
+import { buildShops } from "./logic/shops";
+import type { TownView } from "./render/townView";
 import { STRINGS } from "./strings";
 
 // Use the real input handlers and camera. Only the WebGL device is absent.
@@ -15,6 +17,17 @@ vi.mock("three", async (load) => ({
     }
   },
 }));
+
+// Keep the town view that main.ts makes. The test moves its walker.
+let made: TownView | undefined;
+vi.mock("./render/townView", async (load) => {
+  const real = await load<typeof import("./render/townView")>();
+  return {
+    ...real,
+    createTownView: (...args: Parameters<typeof real.createTownView>) =>
+      (made = real.createTownView(...args)),
+  };
+});
 
 it("starts each town visit on the square and sends input to the active scene", async () => {
   document.body.innerHTML = '<div id="viewport"></div><main id="app"></main>';
@@ -55,6 +68,30 @@ it("starts each town visit on the square and sends input to the active scene", a
   );
   frame(500);
   expect(position()).not.toBe(stopped);
+  // A walk into a shop door opens its room and stops the town.
+  const shop = buildShops(TOWN)[0]!;
+  Object.assign(made!.walker, { x: shop.exit.x, z: shop.exit.z });
+  frame(550);
+  expect(document.getElementById("room-screen")?.hidden).toBe(false);
+  expect(viewport.getAttribute("aria-label")).toBe(STRINGS.roomSceneLabel);
+  const inRoom = position();
+  key("keydown", "ArrowUp");
+  viewport.dispatchEvent(
+    new MouseEvent("pointerdown", { clientX: 640, clientY: 330 }),
+  );
+  frame(560);
+  expect(position()).toBe(inRoom);
+  key("keyup", "ArrowUp");
+  click("#room-exit");
+  frame(570);
+  expect(document.getElementById("town-screen")?.hidden).toBe(false);
+  expect(viewport.getAttribute("aria-label")).toBe(STRINGS.townSceneLabel);
+  // The character stands outside the same door.
+  expect(position()).toBe(
+    `${shop.exit.x.toFixed(1)},${shop.exit.z.toFixed(1)}`,
+  );
+  frame(580);
+  expect(document.getElementById("room-screen")?.hidden).toBe(true);
   click("#town-back");
   frame(600);
   expect(viewport.getAttribute("aria-label")).toBe(STRINGS.sceneLabel);
