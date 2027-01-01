@@ -110,6 +110,18 @@ describe("createPreview", () => {
     preview.resize(400, 800);
     expect(preview.camera.position.z).toBeGreaterThan(wide);
   });
+
+  it.each(HAIR_STYLES)(
+    "keeps $id in a narrow view between turn steps",
+    ({ id }) => {
+      const preview = createPreview(400, 800);
+      preview.setLook({ ...DEFAULT_LOOK, hairStyle: id });
+      for (let i = 0; i < 32; i++) {
+        preview.character.rotation.y = (i * TURN_STEP) / 4;
+        expect(largestScreenOffset(preview)).toBeLessThan(1);
+      }
+    },
+  );
 });
 
 interface FrontView {

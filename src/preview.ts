@@ -8,7 +8,7 @@ const SNAP_DISTANCE = 0.002;
 const FOV = 30;
 // The character and its pedestal must stay inside this box.
 const HALF_HEIGHT = 1.8;
-const HALF_WIDTH = 0.95;
+const HALF_WIDTH = 1.04;
 const TARGET_Y = 1.0;
 
 export interface PreviewHandle {
@@ -30,9 +30,9 @@ export function fitDistance(aspect: number): number {
 }
 
 function addLights(scene: THREE.Scene): void {
-  scene.add(new THREE.AmbientLight(0xffffff, 1.1));
-  const sun = new THREE.DirectionalLight(0xfff4d6, 1.6);
-  sun.position.set(3, 6, 5);
+  scene.add(new THREE.AmbientLight(0xfff6ff, 1.35));
+  const sun = new THREE.DirectionalLight(0xfff9f2, 2);
+  sun.position.set(-3, 5, 7);
   scene.add(sun);
 }
 
