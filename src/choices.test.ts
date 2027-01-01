@@ -5,6 +5,7 @@ import {
   HAIR_COLORS,
   HAIR_STYLES,
   NAMES,
+  OUTFITS,
   SKIN_TONES,
   isValidChoice,
   optionsOf,
@@ -19,6 +20,7 @@ const CATEGORIES: Category[] = [
   "eyes",
   "hairStyle",
   "hairColor",
+  "outfit",
 ];
 
 describe("option lists", () => {
@@ -53,6 +55,7 @@ describe("option lists", () => {
       eyes: EYES[0].id,
       hairStyle: HAIR_STYLES[0].id,
       hairColor: HAIR_COLORS[0].id,
+      outfit: OUTFITS[0].id,
     });
   });
 });
@@ -148,6 +151,7 @@ describe("hair options", () => {
       "hairColor",
       "hairStyle",
       "name",
+      "outfit",
       "skin",
     ]);
   });

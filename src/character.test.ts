@@ -7,6 +7,7 @@ import {
   EYES,
   HAIR_COLORS,
   HAIR_STYLES,
+  OUTFITS,
   SKIN_TONES,
   pick,
 } from "./choices";
@@ -44,11 +45,10 @@ describe("createCharacter", () => {
     }
   });
 
-  it("keeps the shapes low-poly", () => {
-    const triangles = meshes(character).reduce(
-      (sum, mesh) => sum + (mesh.geometry.index?.count ?? 0) / 3,
-      0,
-    );
+  it.each(OUTFITS)("keeps the $id outfit low-poly", ({ id }) => {
+    const triangles = meshes(
+      createCharacter({ ...DEFAULT_LOOK, outfit: id }),
+    ).reduce((sum, mesh) => sum + (mesh.geometry.index?.count ?? 0) / 3, 0);
     expect(triangles).toBeLessThan(3000);
   });
 
@@ -162,11 +162,13 @@ describe("applyLook", () => {
       eyes: "nope",
       hairStyle: "nope",
       hairColor: "nope",
+      outfit: "nope",
     });
     expect(new Set(skinColors(character))).toEqual(
       new Set([SKIN_TONES[0].color]),
     );
     expect(eyeStyle(character)).toBe(EYES[0].id);
+    expect(named(character, "outfit").userData["style"]).toBe("sweater");
   });
 
   it("frees the old eye shapes when the eyes change", () => {
@@ -185,6 +187,49 @@ describe("applyLook", () => {
     const first = named(character, "eyes").children[0];
     applyLook(character, DEFAULT_LOOK);
     expect(named(character, "eyes").children[0]).toBe(first);
+  });
+});
+
+describe("outfits", () => {
+  it.each([
+    ["sweater", 0.676],
+    ["overalls", 0.64],
+  ] as const)(
+    "keeps the waist of the %s clear of the layer below it",
+    (outfit, waist) => {
+      const model = createCharacter({ ...DEFAULT_LOOK, outfit });
+      model.updateMatrixWorld();
+      const colorAt = (y: number, x = 0.05) => {
+        const ray = new THREE.Raycaster(
+          new THREE.Vector3(x, y, 1),
+          new THREE.Vector3(0, 0, -1),
+        );
+        const hit = ray.intersectObject<THREE.Mesh>(model)[0]!;
+        return (hit.object.material as THREE.MeshToonMaterial).color.getHex();
+      };
+      expect(colorAt(waist)).toBe(colorAt(0.73));
+      expect(colorAt(0.62, 0.245)).toBe(colorAt(0.62));
+    },
+  );
+
+  it("replaces the clothes, frees the old shapes and keeps the skin tone", () => {
+    const character = createCharacter();
+    const head = named(character, "head");
+    for (const outfit of ["sports", "dress", "overalls", "sweater"]) {
+      const old = meshes(named(character, "outfit"));
+      let freed = 0;
+      for (const mesh of old) {
+        mesh.geometry.addEventListener("dispose", () => freed++);
+      }
+      applyLook(character, { ...DEFAULT_LOOK, outfit, skin: "deep" });
+      expect(freed).toBe(old.length);
+      expect(named(character, "head")).toBe(head);
+      expect(new Set(skinColors(character))).toEqual(
+        new Set([pick(SKIN_TONES, "deep").color]),
+      );
+      expect(named(character, "outfit").userData["style"]).toBe(outfit);
+      expect(character.getObjectsByProperty("name", "outfit")).toHaveLength(1);
+    }
   });
 });
 

@@ -31,16 +31,26 @@ describe("createDraft", () => {
     expect(draft.look()).toEqual({ ...DEFAULT_LOOK, skin: "warm" });
   });
 
-  it("does not change the confirmed look until confirm is called", () => {
+  it("confirms once and keeps all four free outfits", () => {
     const draft = createDraft();
     draft.choose("eyes", "happy");
-    draft.confirm();
-    expect(draft.confirmed()).toEqual({ ...DEFAULT_LOOK, eyes: "happy" });
-    draft.choose("eyes", "sparkle");
-    draft.choose("skin", "brown");
-    expect(draft.confirmed()).toEqual({ ...DEFAULT_LOOK, eyes: "happy" });
-    expect(draft.look().eyes).toBe("sparkle");
-    draft.confirm();
-    expect(draft.confirmed()).toEqual(draft.look());
+    draft.choose("outfit", "overalls");
+    expect(draft.confirmed()).toBeUndefined();
+    const character = draft.confirm();
+    expect(character.look).toEqual({
+      ...DEFAULT_LOOK,
+      eyes: "happy",
+      outfit: "overalls",
+    });
+    expect(character.outfits).toEqual([
+      "sweater",
+      "sports",
+      "dress",
+      "overalls",
+    ]);
+    expect(draft.choose("outfit", "dress")).toBe(false);
+    expect(draft.confirm()).toBe(character);
+    expect(draft.confirmed()).toBe(character);
+    expect(draft.look()).toEqual(character.look);
   });
 });

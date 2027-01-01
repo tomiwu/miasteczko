@@ -144,9 +144,9 @@ async function expectChosen(page: Page, ids: string[]): Promise<void> {
     // The check mark shows the choice without color.
     await expect(page.locator(`#${id} .mark`)).toBeVisible();
   }
-  await expect(page.locator(".choice[aria-pressed='true']")).toHaveCount(
-    all.length,
-  );
+  await expect(
+    page.locator("#creator-screen .choice[aria-pressed='true']"),
+  ).toHaveCount(all.length);
   await expect(page.locator(".mark:visible")).toHaveCount(all.length);
 }
 
@@ -163,7 +163,7 @@ test("changes the name, skin tone and eyes and keeps them after a turn", async (
   await expect(page.locator(".choice-skin")).toHaveCount(4);
   await expect(page.locator(".choice-eyes")).toHaveCount(3);
   await expect(page.locator("input, textarea")).toHaveCount(0);
-  for (const button of await page.locator(".choice").all()) {
+  for (const button of await page.locator("#creator-screen .choice").all()) {
     await expectBigAndVisible(button);
   }
   await expectChosen(page, [
@@ -216,6 +216,61 @@ async function openCreator(page: Page): Promise<void> {
   await page.locator("#start-button").click();
   await waitForYaw(page, 0);
 }
+
+test("tries four outfits, goes back, changes the eyes and confirms all six choices", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openCreator(page);
+  const choices = [
+    "choice-name-cloud",
+    "choice-skin-warm",
+    "choice-hairStyle-buns",
+    "choice-hairColor-black",
+  ];
+  for (const id of choices) await page.locator(`#${id}`).click();
+  await expectBigAndVisible(page.locator("#outfit-button"));
+  await page.locator("#outfit-button").click();
+  await expect(page.locator(".choice-outfit")).toHaveCount(4);
+  await expect(page.locator("#outfit-screen")).not.toContainText(
+    /\d|zł|monet/i,
+  );
+  const pictures: JSHandle<Uint8ClampedArray>[] = [];
+  for (const id of ["sweater", "sports", "dress", "overalls"]) {
+    const button = page.locator(`#choice-outfit-${id}`);
+    await expectBigAndVisible(button);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(button.locator(".mark")).toBeVisible();
+    const pixels = await grabPixels(page);
+    for (const other of pictures) {
+      expect(await differingShare(page, pixels, other)).toBeGreaterThan(0.005);
+    }
+    pictures.push(pixels);
+    await page.screenshot({ path: `test-results/outfit-${id}.png` });
+  }
+
+  await page.locator("#outfit-back").click();
+  await expectChosen(page, choices);
+  await page.locator("#choice-eyes-happy").click();
+  await expectChosen(page, [...choices, "choice-eyes-happy"]);
+  await page.locator("#outfit-button").click();
+  await expect(page.locator("#choice-outfit-overalls .mark")).toBeVisible();
+  const preview = await grabPixels(page);
+  await expectBigAndVisible(page.locator("#confirm-button"));
+  await page.locator("#confirm-button").click();
+  const confirmed = page.locator("#confirmed-screen");
+  await expect(confirmed).toBeVisible();
+  await expect(confirmed).toHaveAccessibleName(
+    "Chmurka, Złota skóra, Wesołe oczy, Dwa koczki, Czarne włosy, Ogrodniczki",
+  );
+  await expect(page.locator("#confirm-button")).toBeHidden();
+  await expect(page.locator("#town-screen")).toBeHidden();
+  expect(await differingShare(page, preview, await grabPixels(page))).toBe(0);
+  await page.screenshot({ path: "test-results/confirmed.png" });
+  expect(errors).toEqual([]);
+});
 
 // Turns the model half a circle with four steps.
 async function turnAround(page: Page, degrees: number): Promise<void> {

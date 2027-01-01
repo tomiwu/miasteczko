@@ -17,7 +17,7 @@ export interface HairColorOption extends Option {
   readonly color: number;
 }
 
-export type Category = "name" | "skin" | "eyes" | "hairStyle" | "hairColor";
+export type Category = keyof Look;
 
 // A look holds one option ID for each category.
 export interface Look {
@@ -26,6 +26,7 @@ export interface Look {
   readonly eyes: string;
   readonly hairStyle: string;
   readonly hairColor: string;
+  readonly outfit: string;
 }
 
 export type NonEmpty<T> = readonly [T, ...T[]];
@@ -75,12 +76,20 @@ export const HAIR_COLORS: NonEmpty<HairColorOption> = [
   { id: "mint", label: STRINGS.hairColors.mint, icon: "", color: 0x8fdcbc },
 ];
 
+export const OUTFITS = [
+  { id: "sweater", ...STRINGS.outfits.sweater },
+  { id: "sports", ...STRINGS.outfits.sports },
+  { id: "dress", ...STRINGS.outfits.dress },
+  { id: "overalls", ...STRINGS.outfits.overalls },
+] as const;
+
 const OPTIONS: Record<Category, NonEmpty<Option>> = {
   name: NAMES,
   skin: SKIN_TONES,
   eyes: EYES,
   hairStyle: HAIR_STYLES,
   hairColor: HAIR_COLORS,
+  outfit: OUTFITS,
 };
 
 export const DEFAULT_LOOK: Look = {
@@ -89,6 +98,7 @@ export const DEFAULT_LOOK: Look = {
   eyes: EYES[0].id,
   hairStyle: HAIR_STYLES[0].id,
   hairColor: HAIR_COLORS[0].id,
+  outfit: OUTFITS[0].id,
 };
 
 export function optionsOf(category: Category): NonEmpty<Option> {
@@ -96,7 +106,10 @@ export function optionsOf(category: Category): NonEmpty<Option> {
 }
 
 // Returns the option with this ID, or the first option when the ID is unknown.
-export function pick<T extends Option>(list: NonEmpty<T>, id: string): T {
+export function pick<T extends NonEmpty<Option>>(
+  list: T,
+  id: string,
+): T[number] {
   return list.find((option) => option.id === id) ?? list[0];
 }
 
