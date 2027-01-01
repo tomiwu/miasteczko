@@ -275,6 +275,25 @@ async function runAgentPhase(
   }
 }
 
+// The agent can open the PR itself. Reuse it instead of a second "gh pr create".
+function findOpenPrForBranch(branch: string): number | undefined {
+  const out = gh([
+    "pr",
+    "list",
+    "-R",
+    REPO,
+    "--head",
+    branch,
+    "--state",
+    "open",
+    "--json",
+    "number",
+    "-q",
+    ".[0].number",
+  ]).trim();
+  return out ? Number(out) : undefined;
+}
+
 async function main(): Promise<void> {
   if (WEBHOOK_DRY_RUN) {
     await postLoopWebhook(
@@ -446,7 +465,7 @@ async function main(): Promise<void> {
         },
       ).trim();
 
-      let prNumber = existingPr?.number;
+      let prNumber = existingPr?.number ?? findOpenPrForBranch(branch);
       if (!prNumber) {
         const prUrl = gh([
           "pr",
