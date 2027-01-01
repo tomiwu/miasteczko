@@ -61,7 +61,8 @@ describe("createCharacter", () => {
         const vertices = geometry.index ?? geometry.getAttribute("position");
         return sum + vertices.count / 3;
       }, 0);
-      expect(triangles).toBeLessThan(3000);
+      // Braids and curls need more triangles for the outline of each lock.
+      expect(triangles).toBeLessThan(3600);
     }
     for (const name of ["head", "hair", "outfit"]) {
       const shells = meshes(named(model, name)).filter(
@@ -352,6 +353,29 @@ describe("hair", () => {
       for (const mesh of hairMeshes(character)) {
         const box = new THREE.Box3().setFromObject(mesh);
         expect(box.containsPoint(center)).toBe(false);
+      }
+    },
+  );
+
+  // The cap outline alone is not enough. Outer hair hides it.
+  it.each(HAIR_STYLES)(
+    "outlines each $id part that goes past the cap",
+    ({ id }) => {
+      const model = createCharacter({ ...DEFAULT_LOOK, hairStyle: id });
+      const [cap, ...others] = hairMeshes(model).map((mesh) => ({
+        mesh,
+        box: new THREE.Box3().setFromBufferAttribute(
+          mesh.geometry.getAttribute("position") as THREE.BufferAttribute,
+        ),
+      }));
+      const outer = others.filter(
+        ({ box }) =>
+          box.max.x > cap!.box.max.x + 0.001 ||
+          box.min.z < cap!.box.min.z - 0.001,
+      );
+      expect(outer.length).toBeGreaterThan(0);
+      for (const { mesh } of [cap!, ...outer]) {
+        expect(mesh.getObjectByName("outline")).toBeDefined();
       }
     },
   );

@@ -28,6 +28,11 @@ function pair(rings: Ring[], sides = 6): THREE.Mesh[] {
   return [left, right];
 }
 
+// Hair that goes past the cap needs its own outline.
+function outlinedPair(rings: Ring[], sides: number, scale: number) {
+  return pair(rings, sides).map((mesh) => outlined(mesh, scale));
+}
+
 // Continue the crown down the back without a seam.
 const BACKS: Record<string, Ring[]> = {
   bob: [
@@ -122,7 +127,7 @@ function ponytail(): THREE.Object3D[] {
 }
 
 function bob(): THREE.Object3D[] {
-  const ends = pair(
+  const ends = outlinedPair(
     [
       [0.32, 1.98, 0.12, 0.068, 0.079],
       [0.415, 1.765, 0.125, 0.138, 0.206],
@@ -132,21 +137,26 @@ function bob(): THREE.Object3D[] {
       [0.34, 1.045, 0.051, 0.01, 0.021],
     ],
     8,
+    1.04,
   );
   return [bangs(1), ...ends];
 }
 
 function waves(): THREE.Object3D[] {
-  const outer = pair([
-    [0.315, 1.98, 0.094, 0.086, 0.107],
-    [0.445, 1.775, 0.068, 0.128, 0.192],
-    [0.513, 1.475, 0.025, 0.14, 0.21],
-    [0.455, 1.292, -0.056, 0.129, 0.205],
-    [0.577, 1.063, -0.102, 0.154, 0.188],
-    [0.568, 0.927, -0.109, 0.14, 0.15],
-    [0.46, 0.78, -0.13, 0.087, 0.097],
-    [0.524, 0.662, -0.177, 0.008, 0.011],
-  ]);
+  const outer = outlinedPair(
+    [
+      [0.315, 1.98, 0.094, 0.086, 0.107],
+      [0.445, 1.775, 0.068, 0.128, 0.192],
+      [0.513, 1.475, 0.025, 0.14, 0.21],
+      [0.455, 1.292, -0.056, 0.129, 0.205],
+      [0.577, 1.063, -0.102, 0.154, 0.188],
+      [0.568, 0.927, -0.109, 0.14, 0.15],
+      [0.46, 0.78, -0.13, 0.087, 0.097],
+      [0.524, 0.662, -0.177, 0.008, 0.011],
+    ],
+    6,
+    1.035,
+  );
   const front = pair([
     [0.32, 1.84, 0.262, 0.077, 0.109],
     [0.447, 1.581, 0.266, 0.113, 0.115],
@@ -161,7 +171,7 @@ function waves(): THREE.Object3D[] {
 }
 
 function buns(): THREE.Object3D[] {
-  const knots = pair(
+  const knots = outlinedPair(
     [
       [0.443, 2.243, -0.108, 0.071, 0.08],
       [0.462, 2.182, -0.107, 0.166, 0.174],
@@ -170,12 +180,13 @@ function buns(): THREE.Object3D[] {
       [0.403, 1.865, -0.092, 0.091, 0.093],
     ],
     9,
+    1.04,
   );
-  return [...sideLocks(), ...knots.map((knot) => outlined(knot, 1.04))];
+  return [...sideLocks(), ...knots];
 }
 
 function braids(): THREE.Object3D[] {
-  const plaits = pair(
+  const plaits = outlinedPair(
     [
       [0.311, 1.935, 0.217, 0.09, 0.108],
       [0.444, 1.734, 0.221, 0.106, 0.156],
@@ -183,13 +194,14 @@ function braids(): THREE.Object3D[] {
       [0.431, 1.469, 0.13, 0.042, 0.061],
     ],
     5,
+    1.06,
   );
   for (let i = 0; i < 6; i++) {
     const x = 0.423 + (i % 2) * 0.063;
     const y = 1.665 - i * 0.158;
     const z = 0.113 + i * 0.035;
     plaits.push(
-      ...pair(
+      ...outlinedPair(
         [
           [0.91 - x, y, z, 0.061, 0.066],
           [x, y - 0.091, z, 0.11 - i * 0.005, 0.11],
@@ -197,6 +209,7 @@ function braids(): THREE.Object3D[] {
           [0.91 - x, y - 0.247, z + 0.047, 0.034, 0.04],
         ],
         5,
+        1.07,
       ),
     );
   }
@@ -207,13 +220,14 @@ function braids(): THREE.Object3D[] {
       0.33,
     ]),
   );
-  const tips = pair(
+  const tips = outlinedPair(
     [
       [0.46, 0.68, 0.33, 0.059, 0.058],
       [0.47, 0.581, 0.343, 0.081, 0.079],
       [0.442, 0.51, 0.332, 0.011, 0.014],
     ],
     5,
+    1.08,
   );
   return [...plaits, ...ties, ...tips];
 }
@@ -226,7 +240,7 @@ function curls(): THREE.Object3D[] {
     const z = 0.465 * Math.cos(angle) - 0.041;
     const y = 1.84 + 0.092 * Math.cos(angle);
     loops.push(
-      ...pair(
+      ...outlinedPair(
         [
           [x * 0.6, y, z * 0.64, 0.092, 0.104],
           [x, y - 0.144, z, 0.157, 0.159],
@@ -236,6 +250,7 @@ function curls(): THREE.Object3D[] {
           [x * 0.795, y - 0.628, z, 0.016, 0.021],
         ],
         5,
+        1.05,
       ),
     );
   }
