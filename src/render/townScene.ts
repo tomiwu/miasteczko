@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Box, Point } from "../logic/geometry";
-import type { Landmark, TownMap } from "../logic/townMap";
+import { inRiver, type Landmark, type TownMap } from "../logic/townMap";
 
 const OUTLINE = new THREE.MeshBasicMaterial({
   color: 0x3c2a4d,
@@ -186,7 +186,20 @@ function ringPoints(map: TownMap): Point[] {
   for (let z = minZ - 4; z <= maxZ + 4; z += 7) {
     points.push({ x: minX - 4, z }, { x: maxX + 4, z });
   }
-  return points;
+  return points.filter((p) => !inRiver(map, p));
+}
+
+// The water between the two banks.
+function buildRiver(map: TownMap): THREE.Mesh {
+  const west = map.river.map((row) => new THREE.Vector2(row.west, -row.z));
+  const east = map.river.map((row) => new THREE.Vector2(row.east, -row.z));
+  const shape = new THREE.Shape([...west, ...east.reverse()]);
+  const mesh = new THREE.Mesh(
+    new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),
+    new THREE.MeshToonMaterial({ color: 0x8fd3f0 }),
+  );
+  mesh.position.y = 0.04;
+  return mesh;
 }
 
 // The ground, the river and the paths have no outline.
@@ -198,7 +211,7 @@ function buildGround(map: TownMap): THREE.Group {
   );
   group.add(ground);
   group.add(flat(map.park, 0xb0dfa5, 0.01));
-  group.add(flat(map.river, 0x8fd3f0, 0.02));
+  group.add(buildRiver(map));
   group.add(flat(map.beach, 0xf7e3a8, 0.03));
   group.add(flat(map.rynek, 0xf3dfc0, 0.03));
   for (const street of map.streets) {

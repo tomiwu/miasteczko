@@ -5,7 +5,8 @@ import { bankSide, onBridge, type Crossing } from "./townMap";
 const CELL = 1;
 const SEARCH_RADIUS = 40;
 const LINE_STEP = 0.3;
-const MAX_EXPANSIONS = 60000;
+// Many cells on open ground have the same score. This weight prefers the goal.
+const GOAL_WEIGHT = 1.01;
 // A crossing starts this far inside the end of its deck.
 const DECK_INSET = 1;
 const NEIGHBOURS: readonly (readonly [number, number])[] = [
@@ -226,12 +227,13 @@ function expand(grid: Grid, state: SearchState, current: number): void {
     if (total < (state.cost.get(next) ?? Infinity)) {
       state.cost.set(next, total);
       state.parent[next] = current;
-      state.heap.push(total + octile(grid.centre(next), state.goalPoint), next);
+      const rest = octile(grid.centre(next), state.goalPoint) * GOAL_WEIGHT;
+      state.heap.push(total + rest, next);
     }
   }
 }
 
-// A* search. It stops when it has checked too many cells.
+// A* search. The grid has a fixed number of cells, so the search always ends.
 function search(grid: Grid, start: number, goal: number): Point[] | null {
   const parent = new Int32Array(grid.cols * grid.rows).fill(-1);
   const heap = new Heap();
@@ -242,7 +244,7 @@ function search(grid: Grid, start: number, goal: number): Point[] | null {
     goalPoint: grid.centre(goal),
   };
   heap.push(0, start);
-  for (let count = 0; heap.length > 0 && count < MAX_EXPANSIONS; count += 1) {
+  while (heap.length > 0) {
     const current = heap.pop();
     if (current === goal) {
       return trace(grid, parent, goal);

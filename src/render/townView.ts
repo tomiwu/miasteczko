@@ -2,9 +2,14 @@ import * as THREE from "three";
 import { applyLook, createCharacter } from "../character";
 import type { Look } from "../choices";
 import type { Point } from "../logic/geometry";
-import { createRouter, type Router } from "../logic/path";
+import { createRouter } from "../logic/path";
 import { createTerrain } from "../logic/terrain";
-import { TOWN, onBridge, type TownMap } from "../logic/townMap";
+import {
+  TOWN,
+  onBridge,
+  withAllSitesBuilt,
+  type TownMap,
+} from "../logic/townMap";
 import {
   createWalker,
   stepWalker,
@@ -29,6 +34,8 @@ export interface TownView {
   walker: Walker;
   character: THREE.Group;
   press(key: string, down: boolean): void;
+  // Releases all keys. A page without focus gets no key-up event.
+  releaseKeys(): void;
   // Walks to the point under a screen position. Uses -1 to 1 coordinates.
   click(ndcX: number, ndcY: number): boolean;
   setLook(look: Look): void;
@@ -41,7 +48,9 @@ export interface TownView {
 }
 
 // Routes from the square to every site door. They show in the overhead view.
-function routesToSites(map: TownMap, router: Router): Map<string, Point[]> {
+// They do not go over a reserved site.
+function routesToSites(map: TownMap): Map<string, Point[]> {
+  const router = createRouter(createTerrain(withAllSitesBuilt(map)));
   return new Map(
     map.sites.map((site) => [
       site.id,
@@ -75,7 +84,7 @@ export function createTownView(
   sun.position.set(60, 120, 80);
   scene.add(sun);
   scene.add(buildTownScene(map));
-  const marks = buildOverheadMarks(map, routesToSites(map, router));
+  const marks = buildOverheadMarks(map, routesToSites(map));
   marks.visible = false;
   scene.add(marks);
   const character = createCharacter();
@@ -136,6 +145,7 @@ export function createTownView(
         keys.delete(key);
       }
     },
+    releaseKeys: () => keys.clear(),
     click(ndcX, ndcY): boolean {
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
       const hit = raycaster.ray.intersectPlane(ground, new THREE.Vector3());

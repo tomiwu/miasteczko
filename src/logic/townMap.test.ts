@@ -7,8 +7,8 @@ import {
   type Box,
   type Point,
 } from "./geometry";
-import { clearLine } from "./path";
-import { createRouter } from "./path";
+import { clearLine, createRouter } from "./path";
+import { banksAt } from "./river";
 import { createTerrain } from "./terrain";
 import {
   SCALE,
@@ -17,6 +17,7 @@ import {
   inRiver,
   onBridge,
   solidBoxes,
+  withAllSitesBuilt,
   type Landmark,
 } from "./townMap";
 
@@ -42,6 +43,33 @@ function metresOf(box: Box): Point {
 
 function landmark(id: Landmark["id"]): Landmark {
   return TOWN.landmarks.find((l) => l.id === id) as Landmark;
+}
+
+// Points along a route, at most one unit apart.
+function walkLine(route: Point[]): Point[] {
+  return route.slice(1).flatMap((to, i) => {
+    const from = route[i] as Point;
+    const count = Math.ceil(distance(from, to)) + 1;
+    return Array.from({ length: count }, (_, k) => ({
+      x: from.x + ((to.x - from.x) * k) / count,
+      z: from.z + ((to.z - from.z) * k) / count,
+    }));
+  });
+}
+
+// True if the river touches a box. The margin grows the river.
+function touchesRiver(box: Box, margin: number): boolean {
+  const steps = [-1, -0.5, 0, 0.5, 1];
+  return steps.some((u) =>
+    steps.some((v) => {
+      const x =
+        box.x + Math.cos(box.a) * u * box.hu - Math.sin(box.a) * v * box.hv;
+      const z =
+        box.z + Math.sin(box.a) * u * box.hu + Math.cos(box.a) * v * box.hv;
+      const { west, east } = banksAt(TOWN.river, z);
+      return x >= west - margin && x <= east + margin;
+    }),
+  );
 }
 
 const terrain = createTerrain(TOWN);
@@ -124,7 +152,7 @@ describe("town map and the layout file", () => {
   it("keeps landmarks out of the river and off each other", () => {
     const all = TOWN.landmarks.flatMap((l) => l.parts);
     for (const box of all) {
-      expect(boxesOverlap(box, TOWN.river, 1)).toBe(false);
+      expect(touchesRiver(box, 1)).toBe(false);
     }
     expect(boxesOverlap(landmark("church").parts[0]!, TOWN.rynek)).toBe(false);
     expect(boxesOverlap(landmark("termy").parts[0]!, TOWN.pools[0]!)).toBe(
@@ -148,7 +176,7 @@ describe("town map and the layout file", () => {
   it("keeps the wooden castle bridge on the castle bank", () => {
     const approach = TOWN.castleApproach;
     expect(TOWN.crossings.map((c) => c.deck)).not.toContain(approach);
-    expect(boxesOverlap(approach, TOWN.river)).toBe(false);
+    expect(touchesRiver(approach, 1)).toBe(false);
     expect(bankSide(TOWN, approach)).toBe(SOUTHWEST);
     const door = landmark("castle").door;
     expect(boxContains(approach, door, 0.1)).toBe(true);
@@ -172,7 +200,7 @@ describe("home sites", () => {
     const ids = TOWN.sites.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain("house-targowa-1");
-    expect(ids).toContain("plot-bogumila-2");
+    expect(ids).toContain("plot-bogumila-1");
     for (const site of TOWN.sites) {
       expect(site.id.startsWith(`${site.type}-${site.street}-`)).toBe(true);
     }
@@ -191,6 +219,7 @@ describe("home sites", () => {
 
   it("keeps every site clear of protected areas, routes and other sites", () => {
     for (const site of TOWN.sites) {
+      expect(touchesRiver(site.boundary, 3)).toBe(false);
       for (const area of TOWN.protectedAreas) {
         expect(boxesOverlap(site.boundary, area.box)).toBe(false);
       }
@@ -221,6 +250,28 @@ describe("home sites", () => {
         z: street.z + sin * along,
       };
       expect(clearLine(terrain, site.door, onStreet)).toBe(true);
+    }
+  });
+
+  it("gives a route from Rynek to each place, also with a house on each plot", () => {
+    const full = createRouter(createTerrain(withAllSitesBuilt(TOWN)));
+    const places: [string, Point][] = [
+      ...TOWN.landmarks.map((l): [string, Point] => [l.id, l.door]),
+      ...TOWN.sites.map((s): [string, Point] => [s.id, s.door]),
+      ["beach", TOWN.beach],
+      ["park", { x: TOWN.park.x + TOWN.park.hu, z: TOWN.park.z }],
+    ];
+    for (const [name, place] of places) {
+      // A route that plans for houses stays off every site.
+      const built = full.route(TOWN.spawn, place) ?? [];
+      for (const p of walkLine([TOWN.spawn, ...built])) {
+        expect(TOWN.sites.some((s) => boxContains(s.boundary, p))).toBe(false);
+      }
+      for (const planner of [router, full]) {
+        const route = planner.route(TOWN.spawn, place) ?? [];
+        const end = route[route.length - 1] ?? TOWN.spawn;
+        expect(distance(end, place), name).toBeLessThan(0.01);
+      }
     }
   });
 

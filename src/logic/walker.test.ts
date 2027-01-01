@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { distance, type Point } from "./geometry";
 import { createRouter, deckEnds, type Router } from "./path";
+import { banksAt } from "./river";
 import { createTerrain, type Terrain } from "./terrain";
 import { TOWN, bankSide, inRiver, onBridge } from "./townMap";
 import {
@@ -20,13 +21,10 @@ const DT = 1 / 30;
 const IDLE: Controls = { forward: 0, turn: 0 };
 const FORWARD: Controls = { forward: 1, turn: 0 };
 
-// A point on the river axis system. v > 0 is the northeast bank.
-function fromRiver(u: number, v: number): Point {
-  const { river } = TOWN;
-  return {
-    x: river.x + Math.cos(river.a) * u - Math.sin(river.a) * v,
-    z: river.z + Math.sin(river.a) * u + Math.cos(river.a) * v,
-  };
+// A point next to the east bank, south of Turecka. Negative values are water.
+function fromEastBank(offset: number): Point {
+  const z = 130;
+  return { x: banksAt(TOWN.river, z).east + offset, z };
 }
 
 function facing(from: Point, to: Point): number {
@@ -96,11 +94,11 @@ describe("walker with the arrow keys", () => {
   });
 
   it("stops at the river edge", () => {
-    const start = fromRiver(-60, TOWN.river.hv + 1);
+    const start = fromEastBank(2);
     const walker: Walker = {
       ...createWalker(terrain),
       ...start,
-      heading: facing(start, fromRiver(-60, 0)),
+      heading: facing(start, fromEastBank(-10)),
     };
     run(walker, FORWARD, 6);
     expect(bankSide(TOWN, walker)).toBe(1);
@@ -147,6 +145,28 @@ describe("walker with clicks", () => {
     }
   });
 
+  it("finds a route between the far corners of one bank", () => {
+    // These long routes check many cells. A search limit must not stop them.
+    const pairs: [Point, Point][] = [
+      [
+        { x: 167.1, z: -46.4 },
+        { x: 39.9, z: 322 },
+      ],
+      [
+        { x: 51.2, z: -78.4 },
+        { x: 173.9, z: 291 },
+      ],
+      [
+        { x: 175.8, z: -69.4 },
+        { x: 68.6, z: 314.2 },
+      ],
+    ];
+    for (const [from, to] of pairs) {
+      const route = router.route(from, to);
+      expect(route?.[route.length - 1]).toEqual(to);
+    }
+  });
+
   it("walks back across the river to Rynek", () => {
     const door = TOWN.landmarks.find((l) => l.id === "castle")!.door;
     const walker: Walker = { ...createWalker(terrain), ...door };
@@ -166,13 +186,13 @@ describe("walker with clicks", () => {
 
   it("walks to the bank when the click is on the water", () => {
     const walker = createWalker(terrain);
-    const water = fromRiver(-60, 0);
+    const water = fromEastBank(-10);
     expect(walkTo(router, walker, water)).toBe(true);
     const end = walker.route[walker.route.length - 1] as Point;
     expect(terrain.canStand(end)).toBe(true);
     expect(inRiver(TOWN, end)).toBe(false);
     follow(walker);
-    expect(distance(walker, water)).toBeLessThan(TOWN.river.hv + 1.5);
+    expect(distance(walker, water)).toBeLessThan(11.5);
     expect(inRiver(TOWN, walker)).toBe(false);
   });
 

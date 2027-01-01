@@ -78,6 +78,14 @@ describe("town view play camera", () => {
     expect(distance(view.walker, stopped)).toBe(0);
   });
 
+  it("stops when the page loses focus during a key press", () => {
+    view.toSquare();
+    view.press("ArrowUp", true);
+    view.releaseKeys();
+    view.step(0.2);
+    expect(distance(view.walker, TOWN.spawn)).toBe(0);
+  });
+
   it("walks to a click on the ground and ignores a click on the sky", () => {
     view.toSquare();
     expect(view.click(0, -0.4)).toBe(true);

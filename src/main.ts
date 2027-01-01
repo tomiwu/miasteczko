@@ -60,6 +60,7 @@ if (root && viewport) {
   };
   document.addEventListener("keydown", (event) => onKey(event, true));
   document.addEventListener("keyup", (event) => onKey(event, false));
+  window.addEventListener("blur", () => town?.releaseKeys());
   viewport.addEventListener("pointerdown", (event) => {
     const rect = viewport.getBoundingClientRect();
     inTown()?.click(

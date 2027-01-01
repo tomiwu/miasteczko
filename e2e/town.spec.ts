@@ -73,12 +73,21 @@ test("starts on Rynek and walks with the arrow keys and a click", async ({
     Math.hypot(afterKeys[0] - start[0], afterKeys[1] - start[1]),
   ).toBeGreaterThan(2);
 
+  // The character stops when the page loses focus during a key press.
+  await page.keyboard.down("ArrowUp");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.waitForTimeout(200);
+  const afterBlur = await position(page);
+  await page.waitForTimeout(400);
+  expect(await position(page)).toEqual(afterBlur);
+  await page.keyboard.up("ArrowUp");
+
   // A click on the ground in front of the camera starts a walk.
   await page.mouse.click(640, 330);
   await page.waitForTimeout(2500);
   const afterClick = await position(page);
   expect(
-    Math.hypot(afterClick[0] - afterKeys[0], afterClick[1] - afterKeys[1]),
+    Math.hypot(afterClick[0] - afterBlur[0], afterClick[1] - afterBlur[1]),
   ).toBeGreaterThan(2);
   expect(problems).toEqual([]);
 });
@@ -92,7 +101,11 @@ test("shows the two site types and their routes in the overhead view only", asyn
   expect(houses).toBeGreaterThan(500);
   expect(plots).toBeGreaterThan(500);
   await testInfo.attach("overhead-test-view", {
-    body: await page.screenshot({ path: testInfo.outputPath("overhead.png") }),
+    // The hint covers the road bridge. Hide it in the picture.
+    body: await page.screenshot({
+      path: testInfo.outputPath("overhead.png"),
+      style: "#town-hint { visibility: hidden; }",
+    }),
     contentType: "image/png",
   });
   expect(problems).toEqual([]);
