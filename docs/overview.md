@@ -8,7 +8,7 @@ and the [glossary](../GLOSSARY.md).
 
 1. Open the title screen in desktop Chrome.
 2. Make a character in the 3D preview. Use an invented name.
-3. Start on the market square in Uniejów.
+3. Start on the market square in the town.
 4. Click a path or use the arrow keys. Walk through a door.
 5. Try an activity. Confirm a change or cancel the preview.
 6. Leave the building. Resume the walk outside the door.
@@ -64,7 +64,7 @@ The town uses one map for paths, solid objects, doors and home sites.
 Use `docs/concept/town-layout.md` when it is on `main`.
 The town image gives the art style only.
 Keep the church and its separate bell tower on the old town bank.
-Keep the castle and Termy across the Warta.
+Keep the castle and the thermal park across the river.
 
 During the MVP, reserve houses and plots without Home controls.
 Use natural gaps along residential streets for plots.
