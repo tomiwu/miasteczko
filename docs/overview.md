@@ -84,6 +84,31 @@ Do not save open menus, unfinished actions or browser events.
 If storage fails, continue in memory.
 Show a save warning with an icon.
 
+## Town map
+
+`src/logic/townMap.ts` holds the one town map.
+It uses the coordinates in `docs/concept/town-layout.md`.
+One scale, `SCALE`, converts metres to world units.
+The Warta is a long box. Its axis goes through the centres of the two bridges.
+The two bridge decks are the only ground over the river.
+The wooden castle bridge is short and stays on the castle bank.
+
+The map also lists the streets and the Home sites.
+A free house is solid. A building plot is empty.
+Each site has an ID, a type, a boundary and a door on a street.
+Tests read the layout table and compare it with the map.
+
+`src/logic/path.ts` routes a click. A route to the other bank uses a bridge.
+`src/logic/walker.ts` moves the character with the arrow keys or along a route.
+Both controls use the same terrain check, so the character stays out of the river.
+The play camera stays behind the character.
+
+Open `/miasteczko/?view=overhead` for the overhead test view.
+It marks houses and plots with two colors.
+It also marks the route from Rynek to each door.
+The play view never shows these marks.
+The Playwright test attaches a picture of this view.
+
 ## Delivery
 
 Use one issue, one branch and one pull request per change.

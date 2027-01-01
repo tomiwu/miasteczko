@@ -4,10 +4,14 @@ import { createDraft } from "./draft";
 import { STRINGS } from "./strings";
 
 // Builds actions like main.ts does. The draft keeps the look.
-function makeActions(turnBy: () => void): AppActions {
+function makeActions(
+  turnBy: () => void,
+  enterTown: () => void = () => undefined,
+): AppActions {
   const draft = createDraft();
   return {
     turnBy,
+    enterTown,
     look: () => draft.look(),
     choose(category, id) {
       draft.choose(category, id);
@@ -23,6 +27,48 @@ function click(id: string): void {
 function press(key: string, repeat = false): void {
   document.dispatchEvent(new KeyboardEvent("keydown", { key, repeat }));
 }
+
+describe("town screen", () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="app"></main>';
+  });
+
+  it("opens from the creator, enters the town once and returns", () => {
+    const enterTown = vi.fn();
+    const turnBy = vi.fn();
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      makeActions(turnBy, enterTown),
+    );
+    click("start-button");
+    expect(enterTown).not.toHaveBeenCalled();
+    click("town-button");
+    expect(app.current()).toBe("town");
+    expect(enterTown).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("town-screen")?.hidden).toBe(false);
+    expect(document.getElementById("creator-screen")?.hidden).toBe(true);
+    expect(document.getElementById("town-hint")?.textContent).toContain(
+      STRINGS.townHint,
+    );
+    // Arrow keys move the character in town. They do not turn the preview.
+    press("ArrowLeft");
+    expect(turnBy).not.toHaveBeenCalled();
+    click("town-back");
+    expect(app.current()).toBe("creator");
+    expect(document.getElementById("town-screen")?.hidden).toBe(true);
+  });
+
+  it("labels the town button with an icon and short text", () => {
+    mountApp(
+      document.getElementById("app") as HTMLElement,
+      makeActions(vi.fn()),
+    );
+    const button = document.getElementById("town-button") as HTMLElement;
+    expect(button.getAttribute("aria-label")).toBe(STRINGS.toTown);
+    expect(button.textContent).toContain(STRINGS.toTownIcon);
+    expect(button.textContent).toContain(STRINGS.toTown);
+  });
+});
 
 describe("mountApp", () => {
   let turnBy = vi.fn();

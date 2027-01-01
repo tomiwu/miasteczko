@@ -1,0 +1,236 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  boxContains,
+  boxesOverlap,
+  distance,
+  type Box,
+  type Point,
+} from "./geometry";
+import { clearLine } from "./path";
+import { createRouter } from "./path";
+import { createTerrain } from "./terrain";
+import {
+  SCALE,
+  TOWN,
+  bankSide,
+  inRiver,
+  onBridge,
+  solidBoxes,
+  type Landmark,
+} from "./townMap";
+
+const NORTHEAST = 1;
+const SOUTHWEST = -1;
+
+// Reads the coordinate table from the layout file. It gives metres.
+function layoutTable(): Map<string, Point> {
+  const text = readFileSync("docs/concept/town-layout.md", "utf8");
+  const rows = text.matchAll(/^\| ([^|]+) \| (-?\d+) \| (-?\d+) \|/gm);
+  return new Map(
+    [...rows].map(([, name, east, north]) => [
+      name as string,
+      { x: Number(east), z: Number(north) },
+    ]),
+  );
+}
+
+// Returns a map box centre in real metres (east, north).
+function metresOf(box: Box): Point {
+  return { x: box.x / SCALE, z: -box.z / SCALE };
+}
+
+function landmark(id: Landmark["id"]): Landmark {
+  return TOWN.landmarks.find((l) => l.id === id) as Landmark;
+}
+
+const terrain = createTerrain(TOWN);
+
+describe("town map and the layout file", () => {
+  const table = layoutTable();
+  const places: [string, Box][] = [
+    ["Collegiate church", landmark("church").parts[0] as Box],
+    ["Church bell tower", landmark("tower").parts[0] as Box],
+    ["Rynek (market square)", TOWN.rynek],
+    ["Town hall", landmark("townhall").parts[0] as Box],
+    ["Castle", landmark("castle").parts[0] as Box],
+    ["Castle round tower", landmark("castle").parts[1] as Box],
+    ["Pedestrian bridge", TOWN.crossings[0]!.deck],
+    ["Sandy beach", TOWN.beach],
+    ["Road bridge on Łęczycka", TOWN.crossings[1]!.deck],
+    [
+      "Thermal park",
+      TOWN.protectedAreas.find((a) => a.id === "termy-park")!.box,
+    ],
+  ];
+
+  it.each(places)("puts %s at the table position", (name, box) => {
+    const want = table.get(name) as Point;
+    expect(want).toBeDefined();
+    expect(distance(metresOf(box), want)).toBeLessThan(0.5);
+  });
+
+  it("keeps the real distances between places", () => {
+    const at = (name: string): Point =>
+      metresOf(places.find((p) => p[0] === name)![1]);
+    const near = (a: string, b: string, metres: number): void =>
+      expect(distance(at(a), at(b))).toBeCloseTo(metres, -1);
+    near("Collegiate church", "Church bell tower", 40);
+    near("Collegiate church", "Rynek (market square)", 100);
+    near("Rynek (market square)", "Town hall", 160);
+    near("Collegiate church", "Castle", 270);
+    near("Collegiate church", "Pedestrian bridge", 230);
+    near("Castle", "Thermal park", 265);
+    near("Pedestrian bridge", "Road bridge on Łęczycka", 440);
+  });
+
+  it("puts the old town on the northeast bank and Termy across the river", () => {
+    const side = (box: Box): number => bankSide(TOWN, box);
+    expect(side(landmark("church").parts[0] as Box)).toBe(NORTHEAST);
+    expect(side(landmark("tower").parts[0] as Box)).toBe(NORTHEAST);
+    expect(side(TOWN.rynek)).toBe(NORTHEAST);
+    expect(side(landmark("townhall").parts[0] as Box)).toBe(NORTHEAST);
+    for (const box of [
+      ...landmark("castle").parts,
+      landmark("termy").parts[0] as Box,
+      TOWN.beach,
+      TOWN.park,
+      ...TOWN.pools,
+    ]) {
+      expect(side(box)).toBe(SOUTHWEST);
+    }
+  });
+
+  it("puts the bell tower between the church and Rynek, apart from both", () => {
+    const church = metresOf(landmark("church").parts[0] as Box);
+    const rynek = metresOf(TOWN.rynek);
+    const tower = metresOf(landmark("tower").parts[0] as Box);
+    const along =
+      ((tower.x - church.x) * (rynek.x - church.x) +
+        (tower.z - church.z) * (rynek.z - church.z)) /
+      distance(church, rynek) ** 2;
+    expect(along).toBeGreaterThan(0.2);
+    expect(along).toBeLessThan(0.6);
+    const [churchBody, towerBody] = [
+      landmark("church").parts[0] as Box,
+      landmark("tower").parts[0] as Box,
+    ];
+    expect(boxesOverlap(churchBody, towerBody, 2)).toBe(false);
+    expect(boxesOverlap(towerBody, TOWN.rynek)).toBe(false);
+    // Rynek has no building in the middle.
+    expect(terrain.canStand(TOWN.rynek)).toBe(true);
+  });
+
+  it("keeps landmarks out of the river and off each other", () => {
+    const all = TOWN.landmarks.flatMap((l) => l.parts);
+    for (const box of all) {
+      expect(boxesOverlap(box, TOWN.river, 1)).toBe(false);
+    }
+    expect(boxesOverlap(landmark("church").parts[0]!, TOWN.rynek)).toBe(false);
+    expect(boxesOverlap(landmark("termy").parts[0]!, TOWN.pools[0]!)).toBe(
+      false,
+    );
+  });
+
+  it("makes each crossing span the whole river", () => {
+    for (const { deck } of TOWN.crossings) {
+      const ends = [1, -1].map((s) => ({
+        x: deck.x + Math.cos(deck.a) * deck.hu * s,
+        z: deck.z + Math.sin(deck.a) * deck.hu * s,
+      }));
+      expect(ends.map((e) => bankSide(TOWN, e)).sort()).toEqual([-1, 1]);
+      expect(ends.every((e) => !inRiver(TOWN, e))).toBe(true);
+      expect(onBridge(TOWN, deck)).toBe(true);
+    }
+    expect(TOWN.crossings.map((c) => c.id)).toEqual(["pedestrian", "road"]);
+  });
+
+  it("keeps the wooden castle bridge on the castle bank", () => {
+    const approach = TOWN.castleApproach;
+    expect(TOWN.crossings.map((c) => c.deck)).not.toContain(approach);
+    expect(boxesOverlap(approach, TOWN.river)).toBe(false);
+    expect(bankSide(TOWN, approach)).toBe(SOUTHWEST);
+    const door = landmark("castle").door;
+    expect(boxContains(approach, door, 0.1)).toBe(true);
+    expect(terrain.canStand(door)).toBe(true);
+  });
+
+  it("starts on Rynek", () => {
+    expect(boxContains(TOWN.rynek, TOWN.spawn)).toBe(true);
+    expect(terrain.canStand(TOWN.spawn)).toBe(true);
+  });
+});
+
+describe("home sites", () => {
+  const houses = TOWN.sites.filter((s) => s.type === "house");
+  const plots = TOWN.sites.filter((s) => s.type === "plot");
+  const router = createRouter(terrain);
+
+  it("has free houses and building plots with stable unique IDs", () => {
+    expect(houses.length).toBeGreaterThanOrEqual(3);
+    expect(plots.length).toBeGreaterThanOrEqual(3);
+    const ids = TOWN.sites.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toContain("house-targowa-1");
+    expect(ids).toContain("plot-bogumila-2");
+    for (const site of TOWN.sites) {
+      expect(site.id.startsWith(`${site.type}-${site.street}-`)).toBe(true);
+    }
+  });
+
+  it("keeps each house solid and each plot empty", () => {
+    for (const house of houses) {
+      expect(terrain.walkable(house.boundary)).toBe(false);
+      expect(solidBoxes(TOWN)).toContain(house.boundary);
+    }
+    for (const plot of plots) {
+      expect(terrain.canStand(plot.boundary)).toBe(true);
+      expect(solidBoxes(TOWN)).not.toContain(plot.boundary);
+    }
+  });
+
+  it("keeps every site clear of protected areas, routes and other sites", () => {
+    for (const site of TOWN.sites) {
+      for (const area of TOWN.protectedAreas) {
+        expect(boxesOverlap(site.boundary, area.box)).toBe(false);
+      }
+      for (const other of TOWN.sites.filter((s) => s !== site)) {
+        expect(boxesOverlap(site.boundary, other.boundary)).toBe(false);
+      }
+      for (const solid of solidBoxes(TOWN).filter((b) => b !== site.boundary)) {
+        expect(boxesOverlap(site.boundary, solid)).toBe(false);
+      }
+      expect(bankSide(TOWN, site.boundary)).toBe(NORTHEAST);
+    }
+  });
+
+  it("puts each door on a street, outside the boundary", () => {
+    for (const site of TOWN.sites) {
+      expect(boxContains(site.boundary, site.door)).toBe(false);
+      expect(boxContains(site.boundary, site.door, 1.5)).toBe(true);
+      expect(terrain.canStand(site.door)).toBe(true);
+      const street = TOWN.streets.find((s) => s.id === site.street)!.box;
+      // The nearest point on the street axis.
+      const cos = Math.cos(street.a);
+      const sin = Math.sin(street.a);
+      const along =
+        (site.door.x - street.x) * cos + (site.door.z - street.z) * sin;
+      expect(Math.abs(along)).toBeLessThan(street.hu);
+      const onStreet = {
+        x: street.x + cos * along,
+        z: street.z + sin * along,
+      };
+      expect(clearLine(terrain, site.door, onStreet)).toBe(true);
+    }
+  });
+
+  it("gives a walking route from Rynek to each door", () => {
+    for (const site of TOWN.sites) {
+      const route = router.route(TOWN.spawn, site.door) as Point[];
+      expect(route).not.toBeNull();
+      expect(
+        distance(route[route.length - 1] as Point, site.door),
+      ).toBeLessThan(0.01);
+    }
+  });
+});

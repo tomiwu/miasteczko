@@ -1,0 +1,355 @@
+import {
+  boxContains,
+  sidePoint,
+  sideNormal,
+  type Box,
+  type Point,
+  type Side,
+} from "./geometry";
+
+// One scale for the whole town. One world unit is 1 / SCALE metres.
+export const SCALE = 0.5;
+// The character is a circle. Its radius keeps it off walls and the river.
+export const CHARACTER_RADIUS = 0.45;
+const DOOR_GAP = 0.8;
+const STREET_HALF = 3.5;
+
+// Real positions come from docs/concept/town-layout.md.
+// The origin is the collegiate church. East and north are in metres.
+const rad = (degrees: number): number => (degrees * Math.PI) / 180;
+
+function world(east: number, north: number): Point {
+  return { x: east * SCALE, z: -north * SCALE };
+}
+
+// A box from real metres. The angle runs from east toward north.
+function metres(
+  east: number,
+  north: number,
+  length: number,
+  width: number,
+  degrees: number,
+): Box {
+  const { x, z } = world(east, north);
+  return {
+    x,
+    z,
+    hu: (length * SCALE) / 2,
+    hv: (width * SCALE) / 2,
+    a: -rad(degrees),
+  };
+}
+
+export type LandmarkKind = "church" | "tower" | "townhall" | "castle" | "termy";
+export type SiteType = "house" | "plot";
+
+export interface Landmark {
+  readonly id: LandmarkKind;
+  // The first part is the main body. Other parts are also solid.
+  readonly parts: readonly Box[];
+  readonly door: Point;
+}
+
+export interface Crossing {
+  readonly id: "pedestrian" | "road";
+  readonly deck: Box;
+}
+
+export interface Street {
+  readonly id: string;
+  readonly box: Box;
+}
+
+export interface Site {
+  readonly id: string;
+  readonly type: SiteType;
+  readonly street: string;
+  readonly boundary: Box;
+  readonly door: Point;
+}
+
+export interface TownMap {
+  readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  readonly river: Box;
+  readonly crossings: readonly Crossing[];
+  readonly landmarks: readonly Landmark[];
+  readonly streets: readonly Street[];
+  readonly sites: readonly Site[];
+  readonly rynek: Box;
+  readonly beach: Box;
+  readonly park: Box;
+  readonly pools: readonly Box[];
+  // The wooden bridge to the castle door. It does not cross the Warta.
+  readonly castleApproach: Box;
+  readonly trees: readonly Box[];
+  // Areas that a home site must not touch.
+  readonly protectedAreas: readonly { id: string; box: Box }[];
+  readonly spawn: Point;
+  readonly spawnHeading: number;
+}
+
+// The river axis goes through the two bridge centres on the layout.
+const PEDESTRIAN_CENTRE = { east: -44, north: -225 };
+const ROAD_CENTRE = { east: 89, north: -644 };
+const FLOW_DEGREES =
+  (Math.atan2(
+    PEDESTRIAN_CENTRE.north - ROAD_CENTRE.north,
+    PEDESTRIAN_CENTRE.east - ROAD_CENTRE.east,
+  ) *
+    180) /
+  Math.PI;
+const CROSS_DEGREES = FLOW_DEGREES + 90;
+
+function doorOf(box: Box, side: Side, gap = DOOR_GAP): Point {
+  return sidePoint(box, side, gap);
+}
+
+function landmark(
+  id: LandmarkKind,
+  side: Side,
+  ...parts: [Box, ...Box[]]
+): Landmark {
+  return { id, parts, door: doorOf(parts[0], side) };
+}
+
+function buildLandmarks(): Landmark[] {
+  return [
+    // The long axis goes from west-southwest to east-northeast.
+    // The main door is at the west-southwest end.
+    landmark("church", "W", metres(0, 0, 36, 14, 22)),
+    landmark("tower", "S", metres(41, -9, 6, 6, 22)),
+    landmark("townhall", "S", metres(166, -184, 28, 16, -55)),
+    landmark(
+      "castle",
+      "S",
+      metres(-207, -173, 40, 22, 25),
+      // The round tower is at the northeast corner.
+      metres(-191, -162, 9, 9, 25),
+    ),
+    landmark("termy", "E", metres(-128, -414, 50, 26, 90)),
+  ];
+}
+
+interface StreetSpec {
+  id: string;
+  east: number;
+  north: number;
+  degrees: number;
+  length: number;
+}
+
+// Street directions follow the text of the layout file.
+const STREET_SPECS: readonly StreetSpec[] = [
+  { id: "targowa", east: 76, north: -6, degrees: 112, length: 150 },
+  { id: "dabska", east: 118, north: -17, degrees: 40, length: 150 },
+  { id: "bogumila", east: 100, north: -75, degrees: -70, length: 340 },
+  { id: "turecka", east: 148, north: -207, degrees: 181.7, length: 149 },
+  { id: "leczycka", east: 160, north: -621, degrees: 76, length: 233 },
+];
+
+// A street box starts at its first point. Its u axis is the street.
+function streetBox(spec: StreetSpec): Box {
+  const start = metres(spec.east, spec.north, 0, 0, spec.degrees);
+  const half = (spec.length * SCALE) / 2;
+  return {
+    x: start.x + Math.cos(start.a) * half,
+    z: start.z + Math.sin(start.a) * half,
+    hu: half,
+    hv: STREET_HALF,
+    a: start.a,
+  };
+}
+
+interface SiteSpec {
+  id: string;
+  type: SiteType;
+  street: string;
+  along: number;
+  // 1 is the left of the street direction. -1 is the right.
+  side: 1 | -1;
+}
+
+const SITE_SPECS: readonly SiteSpec[] = [
+  {
+    id: "house-targowa-1",
+    type: "house",
+    street: "targowa",
+    along: 35,
+    side: 1,
+  },
+  {
+    id: "house-targowa-2",
+    type: "house",
+    street: "targowa",
+    along: 35,
+    side: -1,
+  },
+  { id: "plot-targowa-1", type: "plot", street: "targowa", along: 75, side: 1 },
+  {
+    id: "plot-targowa-2",
+    type: "plot",
+    street: "targowa",
+    along: 75,
+    side: -1,
+  },
+  { id: "house-dabska-1", type: "house", street: "dabska", along: 45, side: 1 },
+  { id: "plot-dabska-1", type: "plot", street: "dabska", along: 45, side: -1 },
+  {
+    id: "house-bogumila-1",
+    type: "house",
+    street: "bogumila",
+    along: 55,
+    side: -1,
+  },
+  {
+    id: "plot-bogumila-1",
+    type: "plot",
+    street: "bogumila",
+    along: 55,
+    side: 1,
+  },
+  {
+    id: "plot-bogumila-2",
+    type: "plot",
+    street: "bogumila",
+    along: 105,
+    side: -1,
+  },
+];
+
+// A site faces its street. The door is on the side next to the street.
+function buildSite(spec: SiteSpec, street: Street): Site {
+  const size = { hu: 7 * SCALE, hv: 6 * SCALE };
+  const offset = STREET_HALF + 1 + size.hv;
+  const along = spec.along * SCALE;
+  const cos = Math.cos(street.box.a);
+  const sin = Math.sin(street.box.a);
+  const start = {
+    x: street.box.x - cos * street.box.hu,
+    z: street.box.z - sin * street.box.hu,
+  };
+  // The v axis of the street box points to the right of its direction.
+  const boundary: Box = {
+    ...size,
+    a: street.box.a,
+    x: start.x + cos * along - sin * offset * -spec.side,
+    z: start.z + sin * along + cos * offset * -spec.side,
+  };
+  const facing: Side = spec.side === 1 ? "S" : "N";
+  return {
+    id: spec.id,
+    type: spec.type,
+    street: spec.street,
+    boundary,
+    door: doorOf(boundary, facing),
+  };
+}
+
+function buildTrees(park: Box, blocked: readonly Box[]): Box[] {
+  const trees: Box[] = [];
+  for (let east = -325; east < -240; east += 16) {
+    for (let north = -320; north < 170; north += 16) {
+      // A fixed jitter keeps the trees the same in each visit.
+      const shift = ((east * 7 + north * 13) % 9) - 4;
+      const tree = metres(east + shift, north - shift, 2, 2, 0);
+      const free = blocked.every((box) => !boxContains(box, tree, 15));
+      if (free && boxContains(park, tree)) {
+        trees.push(tree);
+      }
+    }
+  }
+  return trees;
+}
+
+function buildMap(): TownMap {
+  const river = metres(-44, -225, 3000, 56, FLOW_DEGREES);
+  const landmarks = buildLandmarks();
+  const streets = STREET_SPECS.map((s) => ({ id: s.id, box: streetBox(s) }));
+  const sites = SITE_SPECS.map((spec) =>
+    buildSite(spec, streets.find((s) => s.id === spec.street) as Street),
+  );
+  const crossings: Crossing[] = [
+    {
+      id: "pedestrian",
+      deck: metres(-44, -225, 90, 6, CROSS_DEGREES),
+    },
+    { id: "road", deck: metres(89, -644, 150, 10, CROSS_DEGREES) },
+  ];
+  const castle = landmarks.find((l) => l.id === "castle") as Landmark;
+  const approachSide = sideNormal(castle.parts[0] as Box, "S");
+  const castleApproach: Box = {
+    x: castle.door.x + approachSide.x * 2,
+    z: castle.door.z + approachSide.z * 2,
+    hu: 2,
+    hv: 1.2,
+    a: (castle.parts[0] as Box).a + Math.PI / 2,
+  };
+  const rynek = metres(90, -40, 60, 70, 15);
+  const park = metres(-285, -80, 90, 500, 0);
+  const beach = metres(-49, -332, 60, 10, FLOW_DEGREES);
+  const pools = [
+    metres(-84, -405, 24, 14, 0),
+    metres(-84, -430, 12, 8, 0),
+    metres(-66, -415, 10, 10, 0),
+  ];
+  const protectedAreas = [
+    { id: "rynek", box: rynek },
+    { id: "church-grounds", box: metres(0, 0, 60, 44, 22) },
+    { id: "river", box: { ...river, hv: river.hv + 6 * SCALE } },
+    { id: "beach", box: beach },
+    { id: "park", box: park },
+    { id: "termy-park", box: metres(-98, -414, 90, 70, 0) },
+    ...landmarks.flatMap((l) => l.parts.map((box) => ({ id: l.id, box }))),
+    { id: "castle-approach", box: castleApproach },
+    ...crossings.map((c) => ({ id: c.id, box: c.deck })),
+    ...streets.map((s) => ({ id: s.id, box: s.box })),
+  ];
+  const church = world(0, 0);
+  return {
+    bounds: { minX: -170, maxX: 160, minZ: -90, maxZ: 350 },
+    river,
+    crossings,
+    landmarks,
+    streets,
+    sites,
+    rynek,
+    beach,
+    park,
+    pools,
+    castleApproach,
+    trees: buildTrees(park, [
+      ...landmarks.flatMap((l) => l.parts),
+      castleApproach,
+    ]),
+    protectedAreas,
+    spawn: { x: rynek.x, z: rynek.z },
+    spawnHeading: Math.atan2(church.x - rynek.x, church.z - rynek.z),
+  };
+}
+
+export const TOWN: TownMap = buildMap();
+
+// Boxes that the character cannot enter. Each house is solid. Each plot is empty.
+export function solidBoxes(map: TownMap): Box[] {
+  return [
+    ...map.landmarks.flatMap((l) => l.parts),
+    ...map.pools,
+    ...map.trees,
+    ...map.sites.filter((s) => s.type === "house").map((s) => s.boundary),
+  ];
+}
+
+export function onBridge(map: TownMap, p: Point): boolean {
+  return map.crossings.some((c) => boxContains(c.deck, p));
+}
+
+// Positive values mean the northeast bank. Negative values mean the southwest bank.
+export function bankSide(map: TownMap, p: Point): number {
+  const cos = Math.cos(map.river.a);
+  const sin = Math.sin(map.river.a);
+  return Math.sign(-(p.x - map.river.x) * sin + (p.z - map.river.z) * cos);
+}
+
+export function inRiver(map: TownMap, p: Point): boolean {
+  return boxContains(map.river, p);
+}
