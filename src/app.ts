@@ -54,7 +54,7 @@ function iconButton(
   id: string,
   icon: string,
   label: string,
-  onClick: () => void,
+  onClick: (event: MouseEvent) => void,
   text = "",
 ): HTMLButtonElement {
   const button = element("button", "control", id);
@@ -71,6 +71,16 @@ function iconButton(
   }
   button.addEventListener("click", onClick);
   return button;
+}
+
+// Two screens can have a control at the same position.
+// Ignore the second click of a double click. It was for the screen before.
+function firstClick(action: () => void): (event: MouseEvent) => void {
+  return (event) => {
+    if (event.detail < 2) {
+      action();
+    }
+  };
 }
 
 function buildTitleScreen(onStart: () => void): HTMLElement {
@@ -286,7 +296,12 @@ function buildRoomScreen(onExit: () => void): {
 
 function buildTownScreen(onBack: () => void): HTMLElement {
   const screen = element("section", "screen screen-town", "town-screen");
-  const back = iconButton("town-back", STRINGS.backIcon, STRINGS.back, onBack);
+  const back = iconButton(
+    "town-back",
+    STRINGS.backIcon,
+    STRINGS.back,
+    firstClick(onBack),
+  );
   back.classList.add("control-back");
   const hint = element("p", "town-hint", "town-hint");
   hint.textContent = `${STRINGS.townHintIcon} ${STRINGS.townHint}`;
@@ -302,7 +317,7 @@ function nextButton(
   label: string,
   onClick: () => void,
 ) {
-  const button = iconButton(id, icon, label, onClick, label);
+  const button = iconButton(id, icon, label, firstClick(onClick), label);
   button.classList.add("control-next");
   return button;
 }
@@ -328,7 +343,7 @@ function buildCreatorScreen(
     "back-button",
     STRINGS.backIcon,
     STRINGS.back,
-    onBack,
+    firstClick(onBack),
   );
   back.classList.add("control-back");
   const face = buildChoicePanel(

@@ -272,6 +272,22 @@ test("tries four outfits, goes back, changes the eyes and confirms all six choic
   expect(errors).toEqual([]);
 });
 
+// The controls of two screens can share one position. A child can click twice.
+test("a double click moves one screen only and does not confirm", async ({
+  page,
+}) => {
+  await openCreator(page);
+  await page.locator("#outfit-button").dblclick();
+  await expect(page.locator("#outfit-screen")).toBeVisible();
+  await page.locator("#outfit-back").dblclick();
+  await expect(page.locator("#creator-screen")).toBeVisible();
+  await page.locator("#outfit-button").click();
+  // Separate the next double click from the click at the same position.
+  await page.locator("#choice-outfit-dress").click();
+  await page.locator("#confirm-button").dblclick();
+  await expect(page.locator("#confirmed-screen")).toBeVisible();
+});
+
 // Turns the model half a circle with four steps.
 async function turnAround(page: Page, degrees: number): Promise<void> {
   for (let i = 0; i < 4; i += 1) {

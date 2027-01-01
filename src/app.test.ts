@@ -78,6 +78,26 @@ describe("town screen", () => {
     expect(document.getElementById("town-screen")?.hidden).toBe(true);
   });
 
+  it("ignores the second click of a double click on a new screen", () => {
+    const app = mountApp(document.getElementById("app")!, makeActions(vi.fn()));
+    const secondClick = (id: string) =>
+      document
+        .getElementById(id)!
+        .dispatchEvent(new MouseEvent("click", { detail: 2 }));
+    click("start-button");
+    secondClick("back-button");
+    expect(app.current()).toBe("creator");
+    click("outfit-button");
+    secondClick("confirm-button");
+    expect(app.current()).toBe("outfit");
+    click("confirm-button");
+    secondClick("town-button");
+    expect(app.current()).toBe("confirmed");
+    click("town-button");
+    secondClick("town-back");
+    expect(app.current()).toBe("town");
+  });
+
   it("labels the town button with an icon and short text", () => {
     mountApp(
       document.getElementById("app") as HTMLElement,
