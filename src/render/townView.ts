@@ -84,7 +84,9 @@ export function createTownView(
   const keys = new Set<string>();
   const doors = createDoorTracker(buildShops(map));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xd6f0ff);
+  const haze = new THREE.Fog(0xbfeaff, 48, 163);
+  scene.background = haze.color;
+  scene.fog = haze;
   scene.add(new THREE.AmbientLight(0xffffff, 1.1));
   const sun = new THREE.DirectionalLight(0xfff4d6, 1.6);
   sun.position.set(60, 120, 80);
@@ -95,8 +97,18 @@ export function createTownView(
   scene.add(marks);
   const character = createCharacter();
   scene.add(character);
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.72, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: 0x674768,
+      transparent: true,
+      opacity: 0.23,
+    }),
+  );
+  scene.add(shadow);
 
-  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 3000);
+  // Cut off nearby trees and walls behind the player. Keep the ground in view.
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 7.6, haze.far);
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -104,6 +116,7 @@ export function createTownView(
     const deck =
       onBridge(map, walker) || boxContains(map.castleApproach, walker);
     character.position.set(walker.x, deck ? DECK_HEIGHT : 0, walker.z);
+    shadow.position.copy(character.position).y += 0.09;
     character.rotation.y = walker.heading;
   };
   // The camera follows the heading. It always looks over the shoulder.
@@ -116,7 +129,7 @@ export function createTownView(
       walker.z - fz * CAMERA_BACK,
     );
     camera.up.set(0, 1, 0);
-    camera.lookAt(walker.x + fx * LOOK_AHEAD, 1.5, walker.z + fz * LOOK_AHEAD);
+    camera.lookAt(walker.x + fx * LOOK_AHEAD, 3.1, walker.z + fz * LOOK_AHEAD);
   };
   // The test view looks straight down. North is at the top of the screen.
   const placeOverhead = (): void => {
@@ -164,6 +177,9 @@ export function createTownView(
     setLook: (look) => applyLook(character, look),
     setOverhead(on): void {
       marks.visible = on;
+      scene.fog = on ? null : haze;
+      camera.far = on ? 3000 : haze.far;
+      camera.updateProjectionMatrix();
       place();
     },
     isOverhead: () => marks.visible,

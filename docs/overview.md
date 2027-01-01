@@ -111,6 +111,15 @@ It also marks the route from the market square to each door.
 The play view never shows these marks.
 The Playwright test attaches a picture of this view.
 
+### Town scene check, 1 January 2027
+
+The local release ran in Chrome 156.0.8078.47 at 1280 × 720 CSS pixels.
+The player walked around the market square for 60 seconds after the scene loaded.
+The median rate was 12.0 frames per second for 612 frame intervals on SwiftShader.
+This software test did not meet the limit of 30 frames per second.
+Repeat the test on the target device with integrated graphics.
+Check the live revision after deployment.
+
 ## Shop doors
 
 `src/logic/shops.ts` links the hair salon and the clothes shop to the door anchors of two free houses.

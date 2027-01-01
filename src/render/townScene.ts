@@ -1,12 +1,8 @@
 import * as THREE from "three";
-import type { Box, Point } from "../logic/geometry";
+import { sidePoint, type Box, type Point } from "../logic/geometry";
 import { buildShops, type ShopId } from "../logic/shops";
-import {
-  DOOR_GAP,
-  inRiver,
-  type Landmark,
-  type TownMap,
-} from "../logic/townMap";
+import { DOOR_GAP, inRiver, type TownMap } from "../logic/townMap";
+import { house, landmarks, model } from "./models";
 
 const OUTLINE = new THREE.MeshBasicMaterial({
   color: 0x3c2a4d,
@@ -14,12 +10,9 @@ const OUTLINE = new THREE.MeshBasicMaterial({
 });
 const OUTLINE_SCALE = 1.05;
 export const DECK_HEIGHT = 0.2;
-export const HOUSE_COLORS = [0xffd6e0, 0xd6f0ff, 0xfff3b8, 0xe2d4f5, 0xd4f5e0];
-const ROOF_COLORS = [0xe8907a, 0xb89be0, 0xf2b880];
-// Overhead marks sit above every roof. They use flat colors with no shading.
+// Overhead marks use flat colors with no shading.
 export const MARK_HOUSE = 0xff2f7d;
 export const MARK_PLOT = 0xffb000;
-const MARK_HEIGHT = 16;
 
 // A flat shape on the ground. It has no outline.
 function flat(box: Box, color: number, y: number, h = 0.04): THREE.Mesh {
@@ -62,92 +55,6 @@ function block(
   mesh.rotation.y = -box.a;
   return mesh;
 }
-
-// A roof. Four sides give a pyramid. Three sides give a gable along u.
-function roof(
-  box: Box,
-  base: number,
-  height: number,
-  color: number,
-  parent: THREE.Object3D,
-): THREE.Mesh {
-  const reach = Math.hypot(box.hu, box.hv);
-  const geometry = new THREE.ConeGeometry(reach * 1.1, height, 4, 1);
-  const mesh = outlined(geometry, color, parent);
-  mesh.position.set(box.x, base + height / 2, box.z);
-  mesh.rotation.y = -box.a + Math.PI / 4;
-  return mesh;
-}
-
-// A gable roof along the long axis of a box.
-function gable(
-  box: Box,
-  base: number,
-  height: number,
-  color: number,
-  parent: THREE.Object3D,
-): THREE.Mesh {
-  const radius = box.hv * 1.15;
-  const geometry = new THREE.CylinderGeometry(radius, radius, box.hu * 2.1, 3)
-    .rotateZ(Math.PI / 2)
-    .rotateX(-Math.PI / 2)
-    .scale(1, height / (radius * 1.5), 1);
-  const mesh = outlined(geometry, color, parent);
-  mesh.position.set(
-    box.x,
-    base + (height / (radius * 1.5)) * (radius / 2),
-    box.z,
-  );
-  mesh.rotation.y = -box.a;
-  return mesh;
-}
-
-function tower(
-  box: Box,
-  height: number,
-  cap: number,
-  group: THREE.Group,
-): void {
-  const radius = box.hu * 1.15;
-  const body = outlined(
-    new THREE.CylinderGeometry(radius, radius, height, 8),
-    0xc8705f,
-    group,
-  );
-  body.position.set(box.x, height / 2, box.z);
-  const top = outlined(new THREE.ConeGeometry(radius * 1.2, 3, 8), cap, group);
-  top.position.set(box.x, height + 1.5, box.z);
-}
-
-const LANDMARK_BUILDERS: Record<
-  Landmark["id"],
-  (parts: readonly Box[], group: THREE.Group) => void
-> = {
-  church([body], group) {
-    block(body as Box, 4.5, 0xd48a7a, group);
-    gable(body as Box, 4.5, 4, 0x7c7a8c, group);
-  },
-  tower([body], group) {
-    block(body as Box, 12, 0xfaf6f0, group);
-    const cap = outlined(new THREE.ConeGeometry(2.4, 4, 8), 0x4a4458, group);
-    cap.position.set((body as Box).x, 14, (body as Box).z);
-  },
-  townhall([body], group) {
-    block(body as Box, 4.5, 0xf7e6c4, group);
-    roof(body as Box, 4.5, 2.5, 0xd98a7a, group);
-  },
-  castle([body, round], group) {
-    block(body as Box, 6, 0xc8705f, group);
-    gable(body as Box, 6, 3.5, 0xe07a5f, group);
-    tower(round as Box, 9, 0x4a4458, group);
-  },
-  thermal([body], group) {
-    block(body as Box, 3, 0xa8dcea, group);
-    const band = flat(body as Box, 0xffb37a, 3.1, 0.2);
-    group.add(band);
-    roof({ ...(body as Box), hu: 5, hv: 5 }, 3.2, 3, 0xd9f4fb, group);
-  },
-};
 
 // The map gives the point where the character stands outside the door.
 function buildDoor(box: Box, door: Point, group: THREE.Group): void {
@@ -226,22 +133,12 @@ function buildShopSigns(map: TownMap, group: THREE.Group): void {
   }
 }
 
-function buildHouse(box: Box, index: number, group: THREE.Group): void {
-  block(box, 3, HOUSE_COLORS[index % HOUSE_COLORS.length] as number, group);
-  roof(box, 3, 2.2, ROOF_COLORS[index % ROOF_COLORS.length] as number, group);
-}
-
 // Trees are cones on trunks. Instancing keeps the number of draw calls small.
 function buildTrees(points: readonly Point[]): THREE.Group {
   const group = new THREE.Group();
   const kinds: [THREE.BufferGeometry, THREE.Material, number, number][] = [
-    [
-      new THREE.ConeGeometry(1.7, 4.5, 6),
-      new THREE.MeshToonMaterial({ color: 0x8fcf9a }),
-      3.6,
-      1,
-    ],
-    [new THREE.ConeGeometry(1.7, 4.5, 6), OUTLINE, 3.6, 1.12],
+    [new THREE.ConeGeometry(2.3, 5, 7), new THREE.MeshToonMaterial(), 3.6, 1],
+    [new THREE.ConeGeometry(2.3, 5, 7), OUTLINE, 3.6, 1.04],
     [
       new THREE.CylinderGeometry(0.3, 0.4, 1.6, 5),
       new THREE.MeshToonMaterial({ color: 0xb98b63 }),
@@ -252,8 +149,15 @@ function buildTrees(points: readonly Point[]): THREE.Group {
   for (const [geometry, material, y, scale] of kinds) {
     const mesh = new THREE.InstancedMesh(geometry, material, points.length);
     points.forEach((p, i) => {
-      const matrix = new THREE.Matrix4().makeScale(scale, scale, scale);
-      mesh.setMatrixAt(i, matrix.setPosition(p.x, y, p.z));
+      const h = 1 + (i % 5) * 0.13;
+      const matrix = new THREE.Matrix4().makeScale(scale, scale * h, scale);
+      mesh.setMatrixAt(i, matrix.setPosition(p.x, y * h, p.z));
+      if (scale === 1 && y > 1) {
+        mesh.setColorAt(
+          i,
+          new THREE.Color([0x62bd92, 0xb1da72, 0x86d782][i % 3]),
+        );
+      }
     });
     group.add(mesh);
   }
@@ -286,6 +190,27 @@ function buildRiver(map: TownMap): THREE.Mesh {
   return mesh;
 }
 
+function paving(b: Box) {
+  const tiles = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1.46, 0.96).rotateX(-Math.PI / 2),
+    new THREE.MeshToonMaterial(),
+    700,
+  );
+  const colors = [0xffdbb2, 0xffe3bf, 0xffd7ae, 0xffe7cc];
+  for (let i = 0; i < tiles.count; i++) {
+    const x = (i % 20) - 9.5;
+    const z = Math.floor(i / 20) - 17;
+    const border = Math.abs(x) === 8.5 || Math.abs(z) === 16;
+    const c = border ? 0xe79977 : colors[(i * 7 + Math.floor(i / 13)) % 4];
+    tiles.setColorAt(i, new THREE.Color(c));
+    tiles.setMatrixAt(i, new THREE.Matrix4().makeTranslation(1.5 * x, 0, z));
+  }
+  tiles.scale.set(b.hu / 15, 1, b.hv / 17.5);
+  tiles.position.set(b.x, 0.065, b.z);
+  tiles.rotation.y = -b.a;
+  return tiles;
+}
+
 // The ground, the river and the paths have no outline.
 function buildGround(map: TownMap): THREE.Group {
   const group = new THREE.Group();
@@ -293,11 +218,22 @@ function buildGround(map: TownMap): THREE.Group {
     new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2),
     new THREE.MeshToonMaterial({ color: 0xc9eebc }),
   );
+  // Draw the grass after the buildings and paths. Skip the pixels they cover.
+  ground.renderOrder = 1;
   group.add(ground);
   group.add(flat(map.park, 0xb0dfa5, 0.01));
   group.add(buildRiver(map));
   group.add(flat(map.beach, 0xf7e3a8, 0.03));
-  group.add(flat(map.square, 0xf3dfc0, 0.03));
+  group.add(flat(map.square, 0xe7b996, 0.03), paving(map.square));
+  const path = (a: Point, b: Point) =>
+    group.add(flat(strip(a, b, 2), 0xf6ecd8, 0.023));
+  const west = sidePoint(map.crossings[0]!.deck, "W", -1);
+  const door = (id: string) => map.landmarks.find((l) => l.id === id)!.door;
+  path(west, map.castleApproach);
+  path(west, door("thermal"));
+  path(map.square, door("tower"));
+  const patio = map.protectedAreas.find((a) => a.id === "thermal-park")!;
+  group.add(flat(patio.box, 0xffdfb4, 0.02));
   for (const street of map.streets) {
     group.add(flat(street.box, 0xf6ecd8, 0.03));
   }
@@ -308,7 +244,7 @@ function buildCrossings(map: TownMap, group: THREE.Group): void {
   map.crossings.forEach((crossing, i) => {
     block(crossing.deck, DECK_HEIGHT, i === 0 ? 0xc9a27a : 0xbdb6c9, group);
   });
-  block(map.castleApproach, DECK_HEIGHT, 0xb98b63, group);
+  group.add(model(map.castleApproach, "bridge"));
 }
 
 export function buildTownScene(map: TownMap): THREE.Group {
@@ -316,41 +252,47 @@ export function buildTownScene(map: TownMap): THREE.Group {
   group.add(buildGround(map));
   buildCrossings(map, group);
   for (const landmark of map.landmarks) {
-    LANDMARK_BUILDERS[landmark.id](landmark.parts, group);
+    landmarks[landmark.id].forEach((name, i) =>
+      group.add(model(landmark.parts[i]!, name)),
+    );
     buildDoor(landmark.parts[0]!, landmark.door, group);
   }
   map.sites
     .filter((site) => site.type === "house")
     .forEach((site, i) => {
-      buildHouse(site.boundary, i, group);
+      group.add(house(site.boundary, i, site.id));
       buildDoor(site.boundary, site.door, group);
     });
   buildShopSigns(map, group);
-  for (const pool of map.pools) {
-    block(pool, 0.3, 0x5cc8e8, group);
-  }
+  map.market.forEach((b, i) => {
+    group.add(house(b, i, "market"));
+    buildDoor(b, sidePoint(b, "S", DOOR_GAP), group);
+  });
+  for (const bed of map.gardens) group.add(model(bed, "garden"));
+  for (const pool of map.pools) group.add(model(pool, "pool"));
+  group.add(model(map.pools[1]!, "slide"));
   group.add(buildTrees([...map.trees, ...ringPoints(map)]));
   return group;
 }
 
-// A flat colored slab. It is drawn above the roofs for the overhead view.
+// Draw last at ground level. Height changes the position in a perspective view.
 function mark(box: Box, color: number): THREE.Mesh {
-  const mesh = flat(box, color, MARK_HEIGHT, 0.2);
-  mesh.material = new THREE.MeshBasicMaterial({ color });
+  const mesh = flat(box, color, 0);
+  mesh.material = new THREE.MeshBasicMaterial({ color, depthTest: false });
+  mesh.renderOrder = 2;
   return mesh;
 }
 
 // A line on the ground between two points, as a thin slab.
-function segment(from: Point, to: Point, color: number): THREE.Mesh {
+function strip(from: Point, to: Point, hv: number): Box {
   const length = Math.hypot(to.x - from.x, to.z - from.z);
-  const box: Box = {
+  return {
     x: (from.x + to.x) / 2,
     z: (from.z + to.z) / 2,
     hu: length / 2,
-    hv: 0.5,
+    hv,
     a: Math.atan2(to.z - from.z, to.x - from.x),
   };
-  return mark(box, color);
 }
 
 // Marks for the overhead test view only. The play view never shows them.
@@ -374,7 +316,7 @@ export function buildOverheadMarks(
     const path = [map.spawn, ...(routes.get(site.id) ?? [])];
     path
       .slice(1)
-      .forEach((p, i) => group.add(segment(path[i] as Point, p, color)));
+      .forEach((p, i) => group.add(mark(strip(path[i]!, p, 0.5), color)));
   }
   return group;
 }

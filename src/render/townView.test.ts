@@ -35,6 +35,27 @@ function markMeshes(view: TownView): THREE.Mesh[] {
 const view = createTownView(1280, 720);
 
 describe("town view play camera", () => {
+  it("keeps the player and the tower cap in view beside the market trees", () => {
+    const v = createTownView(1280, 720);
+    v.camera.updateMatrixWorld();
+    expect(new THREE.Vector3(20.5, 16, 4.5).project(v.camera).y).toBeLessThan(
+      1,
+    );
+    Object.assign(v.walker, { x: 31, z: 19, heading: Math.atan2(-11, -14) });
+    v.step(0);
+    v.scene.updateMatrixWorld();
+    v.camera.updateMatrixWorld();
+    const head = new THREE.Vector3(31, 1.7, 19).project(v.camera);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(head.x, head.y), v.camera);
+    const hit = ray
+      .intersectObject(v.scene)
+      .find(
+        (h) => visible(h.object) && h.point.clone().project(v.camera).z >= -1,
+      );
+    expect(v.character.getObjectById(hit!.object.id)).toBeDefined();
+  });
+
   it("starts on the market square with the character in the scene", () => {
     view.toSquare();
     expect(distance(view.walker, TOWN.spawn)).toBe(0);
