@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { createCharacter } from "./character";
+import { applyLook, createCharacter } from "./character";
+import type { Look } from "./choices";
 
 export const TURN_STEP = Math.PI / 4;
 const TURN_SPEED = 9;
@@ -15,6 +16,8 @@ export interface PreviewHandle {
   camera: THREE.PerspectiveCamera;
   character: THREE.Group;
   turnBy(steps: number): void;
+  // Shows a new look at once. It keeps the turn angle.
+  setLook(look: Look): void;
   step(deltaSeconds: number): void;
   resize(width: number, height: number): void;
   yawDegrees(): number;
@@ -71,6 +74,9 @@ export function createPreview(width: number, height: number): PreviewHandle {
     resize,
     turnBy(steps: number): void {
       targetYaw += steps * TURN_STEP;
+    },
+    setLook(look: Look): void {
+      applyLook(character, look);
     },
     step(deltaSeconds: number): void {
       const distance = targetYaw - pivot.rotation.y;

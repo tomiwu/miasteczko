@@ -114,3 +114,105 @@ body,
 .icon {
   font-size: 1.2em;
 }
+
+.choice-panel {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.choice-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.85);
+  pointer-events: auto;
+}
+
+.group-icon {
+  font-size: 32px;
+  color: #b0579a;
+}
+
+.choice-row {
+  display: flex;
+  gap: 12px;
+}
+
+.group-name .choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+}
+
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 64px;
+  min-height: 56px;
+  padding: 0 12px;
+  border: 4px solid #ffffff;
+  border-radius: 32px;
+  background: #e9defa;
+  color: #3c2a4d;
+  font-size: 22px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #b9a6de;
+}
+
+.choice:hover {
+  background: #f3ecff;
+}
+
+.choice:focus-visible {
+  outline: 4px solid #3c2a4d;
+  outline-offset: 4px;
+}
+
+/* The chosen option has a thick dark border and a check mark. */
+.choice.chosen {
+  border-color: #3c2a4d;
+  box-shadow: 0 0 0 4px #ffffff;
+}
+
+.choice-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  font-size: 28px;
+}
+
+.choice-skin .choice-face {
+  width: 44px;
+  height: 44px;
+  border: 2px solid #3c2a4d;
+}
+
+.mark {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #3c2a4d;
+  color: #ffffff;
+  font-size: 18px;
+}

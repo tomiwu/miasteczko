@@ -110,3 +110,79 @@ test("opens the creator and turns the 3D character to the back", async ({
   expect(requests.length).toBeGreaterThan(0);
   expect(requests.filter((url) => new URL(url).origin !== origin)).toEqual([]);
 });
+
+async function expectChosen(page: Page, ids: string[]): Promise<void> {
+  for (const id of ids) {
+    await expect(page.locator(`#${id}`)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // The check mark shows the choice without color.
+    await expect(page.locator(`#${id} .mark`)).toBeVisible();
+  }
+  await expect(page.locator(".choice[aria-pressed='true']")).toHaveCount(
+    ids.length,
+  );
+  await expect(page.locator(".mark:visible")).toHaveCount(ids.length);
+}
+
+test("changes the name, skin tone and eyes and keeps them after a turn", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("./", { waitUntil: "networkidle" });
+  await page.locator("#start-button").click();
+  await waitForYaw(page, 0);
+
+  await expect(page.locator(".choice-name")).toHaveCount(6);
+  await expect(page.locator(".choice-skin")).toHaveCount(4);
+  await expect(page.locator(".choice-eyes")).toHaveCount(3);
+  await expect(page.locator("input, textarea")).toHaveCount(0);
+  for (const button of await page.locator(".choice").all()) {
+    await expectBigAndVisible(button);
+  }
+  await expectChosen(page, [
+    "choice-name-star",
+    "choice-skin-light",
+    "choice-eyes-round",
+  ]);
+
+  const start = await grabPixels(page);
+  await page.locator("#choice-eyes-happy").click();
+  await expectChosen(page, [
+    "choice-name-star",
+    "choice-skin-light",
+    "choice-eyes-happy",
+  ]);
+  await page.screenshot({ path: "test-results/creator-eyes-happy.png" });
+  const happy = await grabPixels(page);
+  // New eyes are a small part of the picture. They must still change it.
+  expect(await differingShare(page, start, happy)).toBeGreaterThan(0.0005);
+
+  await page.locator("#choice-skin-deep").click();
+  await page.locator("#choice-name-cloud").click();
+  const deep = await grabPixels(page);
+  expect(await differingShare(page, happy, deep)).toBeGreaterThan(0.005);
+  await expectChosen(page, [
+    "choice-name-cloud",
+    "choice-skin-deep",
+    "choice-eyes-happy",
+  ]);
+
+  // Turn to the back and return to the front.
+  for (let i = 0; i < 8; i += 1) {
+    await page.locator("#turn-right").click();
+  }
+  await waitForYaw(page, 0);
+  await page.screenshot({ path: "test-results/creator-after-turn.png" });
+  await expectChosen(page, [
+    "choice-name-cloud",
+    "choice-skin-deep",
+    "choice-eyes-happy",
+  ]);
+  await expect(page.locator("#choice-name-cloud")).toContainText("Chmurka");
+  const again = await grabPixels(page);
+  expect(await differingShare(page, deep, again)).toBeLessThan(0.0005);
+  expect(pageErrors).toEqual([]);
+});

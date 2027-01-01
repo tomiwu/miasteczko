@@ -1,6 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mountApp } from "./app";
+import { mountApp, type AppActions } from "./app";
+import { createDraft } from "./draft";
 import { STRINGS } from "./strings";
+
+// Builds actions like main.ts does. The draft keeps the look.
+function makeActions(turnBy: () => void): AppActions {
+  const draft = createDraft();
+  return {
+    turnBy,
+    look: () => draft.look(),
+    choose(category, id) {
+      draft.choose(category, id);
+      return draft.look();
+    },
+  };
+}
 
 function click(id: string): void {
   document.getElementById(id)?.click();
@@ -22,7 +36,7 @@ describe("mountApp", () => {
   });
 
   it("starts on the title screen with the title and one start control", () => {
-    const app = mountApp(root, { turnBy });
+    const app = mountApp(root, makeActions(turnBy));
     expect(app.current()).toBe("title");
     expect(document.getElementById("title")?.textContent).toBe(
       STRINGS.appTitle,
@@ -33,7 +47,7 @@ describe("mountApp", () => {
   });
 
   it("opens the creator from the start control and returns", () => {
-    const app = mountApp(root, { turnBy });
+    const app = mountApp(root, makeActions(turnBy));
     click("start-button");
     expect(app.current()).toBe("creator");
     expect(document.getElementById("title-screen")?.hidden).toBe(true);
@@ -43,14 +57,14 @@ describe("mountApp", () => {
   });
 
   it("turns the preview with the buttons", () => {
-    mountApp(root, { turnBy });
+    mountApp(root, makeActions(turnBy));
     click("turn-left");
     click("turn-right");
     expect(turnBy.mock.calls).toEqual([[-1], [1]]);
   });
 
   it("labels each icon button with Polish text", () => {
-    mountApp(root, { turnBy });
+    mountApp(root, makeActions(turnBy));
     expect(
       document.getElementById("turn-left")?.getAttribute("aria-label"),
     ).toBe(STRINGS.turnLeft);
@@ -63,7 +77,7 @@ describe("mountApp", () => {
   });
 
   it("turns with the arrow keys only on the creator screen", () => {
-    const app = mountApp(root, { turnBy });
+    const app = mountApp(root, makeActions(turnBy));
     press("ArrowLeft");
     expect(turnBy).not.toHaveBeenCalled();
     app.show("creator");
@@ -74,11 +88,97 @@ describe("mountApp", () => {
   });
 
   it("turns one step only while the player holds an arrow key", () => {
-    const app = mountApp(root, { turnBy });
+    const app = mountApp(root, makeActions(turnBy));
     app.show("creator");
     press("ArrowRight");
     press("ArrowRight", true);
     press("ArrowRight", true);
     expect(turnBy.mock.calls).toEqual([[1]]);
+  });
+
+  describe("choices", () => {
+    function pressed(id: string): string | null | undefined {
+      return document.getElementById(id)?.getAttribute("aria-pressed");
+    }
+
+    function chosenIds(group: string): string[] {
+      return [...document.querySelectorAll(`.group-${group} .choice`)]
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.id);
+    }
+
+    it("offers a fixed list of names without any text input", () => {
+      mountApp(root, makeActions(turnBy));
+      expect(document.querySelectorAll(".choice-name")).toHaveLength(6);
+      expect(document.querySelectorAll("input, textarea, select")).toHaveLength(
+        0,
+      );
+    });
+
+    it("offers exactly four skin tones and three eye options", () => {
+      mountApp(root, makeActions(turnBy));
+      expect(document.querySelectorAll(".choice-skin")).toHaveLength(4);
+      expect(document.querySelectorAll(".choice-eyes")).toHaveLength(3);
+    });
+
+    it("marks the default choices with a visible check mark", () => {
+      mountApp(root, makeActions(turnBy));
+      for (const group of ["name", "skin", "eyes"]) {
+        expect(chosenIds(group)).toHaveLength(1);
+      }
+      const marks = [...document.querySelectorAll<HTMLElement>(".mark")];
+      expect(marks.filter((mark) => !mark.hidden)).toHaveLength(3);
+      expect(marks[0]?.textContent).toBe(STRINGS.chosenIcon);
+    });
+
+    it("moves the mark and keeps the other groups", () => {
+      mountApp(root, makeActions(turnBy));
+      click("choice-eyes-happy");
+      click("choice-skin-deep");
+      click("choice-name-cloud");
+      expect(pressed("choice-eyes-happy")).toBe("true");
+      expect(pressed("choice-eyes-round")).toBe("false");
+      expect(pressed("choice-skin-deep")).toBe("true");
+      click("choice-eyes-sparkle");
+      expect(chosenIds("eyes")).toEqual(["choice-eyes-sparkle"]);
+      expect(chosenIds("skin")).toEqual(["choice-skin-deep"]);
+      expect(chosenIds("name")).toEqual(["choice-name-cloud"]);
+    });
+
+    it("shows the mark only on the chosen button", () => {
+      mountApp(root, makeActions(turnBy));
+      click("choice-skin-warm");
+      const marks =
+        document.querySelectorAll<HTMLElement>(".choice-skin .mark");
+      expect([...marks].map((mark) => mark.hidden)).toEqual([
+        true,
+        false,
+        true,
+        true,
+      ]);
+    });
+
+    it("gives each skin button a swatch and each button a Polish label", () => {
+      mountApp(root, makeActions(turnBy));
+      const face = document.querySelector<HTMLElement>(
+        "#choice-skin-deep .choice-face",
+      );
+      expect(face?.style.background).not.toBe("");
+      expect(
+        document
+          .getElementById("choice-eyes-happy")
+          ?.getAttribute("aria-label"),
+      ).toBe(STRINGS.eyes.happy);
+      expect(
+        document.getElementById("choice-name-star")?.textContent,
+      ).toContain(STRINGS.names.star);
+    });
+
+    it("passes each click to the actions", () => {
+      const choose = vi.fn(() => createDraft().look());
+      mountApp(root, { ...makeActions(turnBy), choose });
+      click("choice-eyes-happy");
+      expect(choose).toHaveBeenCalledWith("eyes", "happy");
+    });
   });
 });
