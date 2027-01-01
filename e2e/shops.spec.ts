@@ -18,6 +18,8 @@ async function openTown(page: Page): Promise<string[]> {
   // The overhead view lets the test click a known ground point.
   await page.goto("./?view=overhead", { waitUntil: "networkidle" });
   await page.locator("#start-button").click();
+  await page.locator("#outfit-button").click();
+  await page.locator("#confirm-button").click();
   await page.locator("#town-button").click();
   await expect(page.locator("#town-screen")).toBeVisible();
   return problems;

@@ -50,10 +50,18 @@ it("starts each town visit on the square and sends input to the active scene", a
   key("keydown", "ArrowRight");
   frame(100);
   expect(viewport.dataset["yaw"]).not.toBe("0");
+  click("#outfit-button");
+  click("#choice-outfit-overalls");
+  click("#confirm-button");
+  frame(150);
+  expect(made).toBeUndefined();
   click("#town-button");
   window.dispatchEvent(new Event("resize"));
   frame(200);
   expect(position()).toBe(square);
+  expect(made!.character.getObjectByName("outfit")?.userData["style"]).toBe(
+    "overalls",
+  );
   expect(viewport.getAttribute("aria-label")).toBe(STRINGS.townSceneLabel);
   key("keydown", "ArrowUp");
   frame(300);

@@ -16,6 +16,14 @@ and the [glossary](../GLOSSARY.md).
 On the next visit, load the saved character at the square.
 Do not repeat the initial coin payment.
 
+### Creator check, 1 January 2027
+
+The local release passed the test in Chrome 156.0.8078.47 at 1280 × 720 CSS pixels.
+The test tried all four outfits, went back to change the eyes and checked all six choices.
+The confirmed character stayed on the pedestal until the player opened the town.
+The game keeps the character and all four free outfits in memory.
+After deployment, check the live revision and record the result.
+
 ## Home after the MVP
 
 Start Home only when the town map and the full MVP path are complete.

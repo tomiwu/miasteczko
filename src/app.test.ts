@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountApp, type AppActions } from "./app";
+import { DEFAULT_LOOK } from "./choices";
 import { createDraft } from "./draft";
 import { STRINGS } from "./strings";
 
@@ -15,6 +16,7 @@ function makeActions(
     enterTown,
     leaveRoom,
     look: () => draft.look(),
+    confirm: () => draft.confirm().look,
     choose(category, id) {
       draft.choose(category, id);
       return draft.look();
@@ -35,14 +37,30 @@ describe("town screen", () => {
     document.body.innerHTML = '<main id="app"></main>';
   });
 
-  it("opens from the creator, enters the town once and returns", () => {
+  it("confirms once, enters the town and returns to the confirmed character", () => {
     const enterTown = vi.fn();
     const turnBy = vi.fn();
-    const app = mountApp(
-      document.getElementById("app") as HTMLElement,
-      makeActions(turnBy, enterTown),
-    );
+    const actions = makeActions(turnBy, enterTown);
+    const confirm = vi.spyOn(actions, "confirm");
+    const app = mountApp(document.getElementById("app")!, actions);
     click("start-button");
+    click("outfit-button");
+    click("choice-outfit-dress");
+    click("outfit-back");
+    expect(app.current()).toBe("creator");
+    click("choice-name-cloud");
+    click("outfit-button");
+    expect(app.current()).toBe("outfit");
+    expect(confirm).not.toHaveBeenCalled();
+    click("confirm-button");
+    click("confirm-button");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveReturnedWith({
+      ...DEFAULT_LOOK,
+      name: "cloud",
+      outfit: "dress",
+    });
+    expect(app.current()).toBe("confirmed");
     expect(enterTown).not.toHaveBeenCalled();
     click("town-button");
     expect(app.current()).toBe("town");
@@ -56,8 +74,28 @@ describe("town screen", () => {
     press("ArrowLeft");
     expect(turnBy).not.toHaveBeenCalled();
     click("town-back");
-    expect(app.current()).toBe("creator");
+    expect(app.current()).toBe("confirmed");
     expect(document.getElementById("town-screen")?.hidden).toBe(true);
+  });
+
+  it("ignores the second click of a double click on a new screen", () => {
+    const app = mountApp(document.getElementById("app")!, makeActions(vi.fn()));
+    const secondClick = (id: string) =>
+      document
+        .getElementById(id)!
+        .dispatchEvent(new MouseEvent("click", { detail: 2 }));
+    click("start-button");
+    secondClick("back-button");
+    expect(app.current()).toBe("creator");
+    click("outfit-button");
+    secondClick("confirm-button");
+    expect(app.current()).toBe("outfit");
+    click("confirm-button");
+    secondClick("town-button");
+    expect(app.current()).toBe("confirmed");
+    click("town-button");
+    secondClick("town-back");
+    expect(app.current()).toBe("town");
   });
 
   it("labels the town button with an icon and short text", () => {
@@ -171,11 +209,11 @@ describe("mountApp", () => {
 
     it("marks the default choices with a visible check mark", () => {
       mountApp(root, makeActions(turnBy));
-      for (const group of ["name", "skin", "eyes", "hairStyle", "hairColor"]) {
+      for (const group of Object.keys(DEFAULT_LOOK)) {
         expect(chosenIds(group)).toHaveLength(1);
       }
       const marks = [...document.querySelectorAll<HTMLElement>(".mark")];
-      expect(marks.filter((mark) => !mark.hidden)).toHaveLength(5);
+      expect(marks.filter((mark) => !mark.hidden)).toHaveLength(6);
       expect(marks[0]?.textContent).toBe(STRINGS.chosenIcon);
     });
 
@@ -273,6 +311,8 @@ describe("shop room screen", () => {
       makeActions(vi.fn(), enterTown, leaveRoom),
     );
     click("start-button");
+    click("outfit-button");
+    click("confirm-button");
     click("town-button");
     return app;
   }

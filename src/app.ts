@@ -3,6 +3,7 @@ import {
   HAIR_COLORS,
   HAIR_STYLES,
   NAMES,
+  OUTFITS,
   SKIN_TONES,
   pick,
   type Category,
@@ -13,7 +14,8 @@ import {
 import type { ShopId } from "./logic/shops";
 import { STRINGS } from "./strings";
 
-export type ScreenName = "title" | "creator" | "town" | "room";
+export type ScreenName =
+  "title" | "creator" | "outfit" | "confirmed" | "town" | "room";
 
 export interface AppActions {
   turnBy(steps: number): void;
@@ -21,6 +23,7 @@ export interface AppActions {
   look(): Look;
   // Applies one choice to the draft. Returns the draft look after the change.
   choose(category: Category, id: string): Look;
+  confirm(): Look;
   // Puts the character on the market square when the town screen opens.
   enterTown(): void;
   // Puts the character outside the door when the player leaves a room.
@@ -51,7 +54,7 @@ function iconButton(
   id: string,
   icon: string,
   label: string,
-  onClick: () => void,
+  onClick: (event: MouseEvent) => void,
   text = "",
 ): HTMLButtonElement {
   const button = element("button", "control", id);
@@ -68,6 +71,16 @@ function iconButton(
   }
   button.addEventListener("click", onClick);
   return button;
+}
+
+// Two screens can have a control at the same position.
+// Ignore the second click of a double click. It was for the screen before.
+function firstClick(action: () => void): (event: MouseEvent) => void {
+  return (event) => {
+    if (event.detail < 2) {
+      action();
+    }
+  };
 }
 
 function buildTitleScreen(onStart: () => void): HTMLElement {
@@ -117,6 +130,14 @@ const FACE_GROUPS: readonly GroupSpec[] = [
     showText: false,
   },
 ];
+
+const OUTFIT_GROUP: GroupSpec = {
+  category: "outfit",
+  label: STRINGS.outfitGroup,
+  icon: STRINGS.outfitGroupIcon,
+  options: OUTFITS,
+  showText: true,
+};
 
 const HAIR_GROUPS: readonly GroupSpec[] = [
   {
@@ -275,7 +296,12 @@ function buildRoomScreen(onExit: () => void): {
 
 function buildTownScreen(onBack: () => void): HTMLElement {
   const screen = element("section", "screen screen-town", "town-screen");
-  const back = iconButton("town-back", STRINGS.backIcon, STRINGS.back, onBack);
+  const back = iconButton(
+    "town-back",
+    STRINGS.backIcon,
+    STRINGS.back,
+    firstClick(onBack),
+  );
   back.classList.add("control-back");
   const hint = element("p", "town-hint", "town-hint");
   hint.textContent = `${STRINGS.townHintIcon} ${STRINGS.townHint}`;
@@ -285,11 +311,22 @@ function buildTownScreen(onBack: () => void): HTMLElement {
   return screen;
 }
 
+function nextButton(
+  id: string,
+  icon: string,
+  label: string,
+  onClick: () => void,
+) {
+  const button = iconButton(id, icon, label, firstClick(onClick), label);
+  button.classList.add("control-next");
+  return button;
+}
+
 function buildCreatorScreen(
   actions: AppActions,
   onBack: () => void,
-  onTown: () => void,
-): { screen: HTMLElement; show: (look: Look) => void } {
+  onNext: () => void,
+) {
   const screen = element("section", "screen screen-creator", "creator-screen");
   const heading = element("h2", "creator-title", "creator-title");
   heading.textContent = STRINGS.creatorTitle;
@@ -306,7 +343,7 @@ function buildCreatorScreen(
     "back-button",
     STRINGS.backIcon,
     STRINGS.back,
-    onBack,
+    firstClick(onBack),
   );
   back.classList.add("control-back");
   const face = buildChoicePanel(
@@ -321,66 +358,118 @@ function buildCreatorScreen(
     "panel-hair",
     "hair-panel",
   );
-  const town = iconButton(
+  face.show(actions.look());
+  hair.show(actions.look());
+  const next = nextButton(
+    "outfit-button",
+    STRINGS.outfitGroupIcon,
+    STRINGS.outfitGroup,
+    onNext,
+  );
+  screen.append(heading, face.node, hair.node, back, next);
+  return { screen, bar };
+}
+
+function buildOutfitScreens(actions: AppActions, show: AppHandle["show"]) {
+  const outfit = element("section", "screen", "outfit-screen");
+  const heading = element("h2", "creator-title");
+  heading.textContent = STRINGS.outfitGroup;
+  const panel = buildChoicePanel(
+    actions,
+    [OUTFIT_GROUP],
+    "panel-outfit",
+    "outfit-panel",
+  );
+  panel.show(actions.look());
+  const back = iconButton(
+    "outfit-back",
+    STRINGS.editIcon,
+    STRINGS.back,
+    () => show("creator"),
+    STRINGS.back,
+  );
+  back.classList.add("control-back");
+
+  const confirmed = element("section", "screen", "confirmed-screen");
+  const name = element("h2", "creator-title");
+  const confirm = nextButton(
+    "confirm-button",
+    STRINGS.chosenIcon,
+    STRINGS.confirm,
+    () => {
+      confirm.disabled = true;
+      const look = actions.confirm();
+      name.textContent = `${STRINGS.chosenIcon} ${pick(NAMES, look.name).label}`;
+      const labels = [...FACE_GROUPS, ...HAIR_GROUPS, OUTFIT_GROUP].map(
+        ({ options, category }) => pick(options, look[category]).label,
+      );
+      confirmed.setAttribute("aria-label", labels.join(", "));
+      show("confirmed");
+    },
+  );
+  outfit.append(heading, panel.node, back, confirm);
+  const town = nextButton(
     "town-button",
     STRINGS.toTownIcon,
     STRINGS.toTown,
-    onTown,
-    STRINGS.toTown,
+    () => show("town"),
   );
-  town.classList.add("control-town");
-  screen.append(heading, face.node, hair.node, bar, back, town);
-  return {
-    screen,
-    show(look: Look): void {
-      face.show(look);
-      hair.show(look);
-    },
-  };
+  confirmed.append(name, town);
+  return { outfit, confirmed };
 }
 
-// Builds the title screen and the creator screen inside root.
+function isPreview(screen: ScreenName): boolean {
+  return screen === "creator" || screen === "outfit" || screen === "confirmed";
+}
+
 export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   let current: ScreenName = "title";
-  const title = buildTitleScreen(() => handle.show("creator"));
-  const { screen: creator, show: showLook } = buildCreatorScreen(
+  const title = buildTitleScreen(() => show("creator"));
+  const { screen: creator, bar } = buildCreatorScreen(
     actions,
-    () => handle.show("title"),
-    () => handle.show("town"),
+    () => show("title"),
+    () => show("outfit"),
   );
-  const town = buildTownScreen(() => handle.show("creator"));
+  const town = buildTownScreen(() => show("confirmed"));
   const room = buildRoomScreen(() => {
     // The exit puts the character outside the door. It does not restart the town.
     showOnly("town");
     actions.leaveRoom();
   });
+  const screens = {
+    title,
+    creator,
+    ...buildOutfitScreens(actions, show),
+    town,
+    room: room.screen,
+  };
   const showOnly = (screen: ScreenName): void => {
     current = screen;
-    title.hidden = screen !== "title";
-    creator.hidden = screen !== "creator";
-    town.hidden = screen !== "town";
-    room.screen.hidden = screen !== "room";
+    for (const node of Object.values(screens)) {
+      node.hidden = node !== screens[screen];
+    }
+    bar.hidden = !isPreview(screen);
   };
+  function show(screen: ScreenName): void {
+    showOnly(screen);
+    if (screen === "town") {
+      actions.enterTown();
+    }
+  }
   const handle: AppHandle = {
     current: () => current,
-    show(screen: ScreenName): void {
-      showOnly(screen);
-      if (screen === "town") {
-        actions.enterTown();
-      }
-    },
+    show,
     openRoom(shop: ShopId): void {
       room.show(shop);
       showOnly("room");
     },
   };
-  root.append(title, creator, town, room.screen);
-  showLook(actions.look());
-  handle.show("title");
+  root.append(...Object.values(screens), bar);
+  show("title");
 
   document.addEventListener("keydown", (event) => {
     // Ignore key repeat. A held key must not queue many turns.
-    if (current !== "creator" || event.repeat) {
+    if (!isPreview(current) || event.repeat) {
       return;
     }
     if (event.key === "ArrowLeft") {

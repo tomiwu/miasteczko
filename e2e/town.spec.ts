@@ -15,6 +15,8 @@ async function openTown(page: Page, query = ""): Promise<string[]> {
   });
   await page.goto(`./${query}`, { waitUntil: "networkidle" });
   await page.locator("#start-button").click();
+  await page.locator("#outfit-button").click();
+  await page.locator("#confirm-button").click();
   await page.locator("#town-button").click();
   await expect(page.locator("#town-screen")).toBeVisible();
   return problems;

@@ -9,14 +9,11 @@ import {
   type Look,
 } from "./choices";
 import { buildHair, setHair } from "./hair";
+import { setOutfit } from "./outfit";
 import { ball, disposeTree, part, type Vec3 } from "./parts";
 
 // Pastel colors for the parts that the player cannot change.
 const COLOR = {
-  outfit: 0xfff0a0,
-  outfitTrim: 0xffe27a,
-  shoe: 0xffe27a,
-  sole: 0xffffff,
   eye: 0x6a4c93,
   eyeLine: 0x4a2f6b,
   eyeLight: 0xffffff,
@@ -133,73 +130,6 @@ function buildFace(): THREE.Group {
   return face;
 }
 
-function buildTorso(): THREE.Group {
-  const torso = new THREE.Group();
-  torso.add(
-    part(
-      new THREE.CylinderGeometry(0.3, 0.38, 0.6, 8),
-      COLOR.outfit,
-      [0, 0.93, 0],
-    ),
-  );
-  torso.add(
-    part(
-      new THREE.TorusGeometry(0.11, 0.03, 5, 10),
-      COLOR.outfitTrim,
-      [0, 1.22, 0],
-    ),
-  );
-  torso.children[1]?.rotation.set(Math.PI / 2, 0, 0);
-  return torso;
-}
-
-function buildArms(): THREE.Group {
-  const arms = new THREE.Group();
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.37, 1.16, 0);
-    arm.rotation.z = side * 0.25;
-    arm.add(
-      part(
-        new THREE.CylinderGeometry(0.09, 0.11, 0.42, 7),
-        COLOR.outfit,
-        [0, -0.2, 0],
-      ),
-    );
-    arm.add(skinPart(ball(0.07), [0, -0.45, 0]));
-    arms.add(arm);
-  }
-  return arms;
-}
-
-function buildLegs(): THREE.Group {
-  const legs = new THREE.Group();
-  for (const side of [-1, 1]) {
-    legs.add(
-      part(new THREE.CylinderGeometry(0.13, 0.14, 0.56, 7), COLOR.outfit, [
-        side * 0.15,
-        0.4,
-        0,
-      ]),
-    );
-    legs.add(
-      part(new THREE.BoxGeometry(0.22, 0.12, 0.36), COLOR.shoe, [
-        side * 0.15,
-        0.08,
-        0.05,
-      ]),
-    );
-    legs.add(
-      part(new THREE.BoxGeometry(0.23, 0.03, 0.37), COLOR.sole, [
-        side * 0.15,
-        0.015,
-        0.05,
-      ]),
-    );
-  }
-  return legs;
-}
-
 function setSkin(character: THREE.Group, color: number): void {
   character.traverse((node) => {
     if (node instanceof THREE.Mesh && node.userData["skin"]) {
@@ -215,9 +145,9 @@ function setEyes(character: THREE.Group, id: string): void {
   }
 }
 
-// Changes the skin tone, the eyes and the hair at once.
-// Other parts stay the same. An unknown ID gives the first option.
+// Apply the skin tone after the outfit. Short sleeves show the arms.
 export function applyLook(character: THREE.Group, look: Look): void {
+  setOutfit(character, look.outfit);
   setSkin(character, pick(SKIN_TONES, look.skin).color);
   setEyes(character, pick(EYES, look.eyes).id);
   setHair(
@@ -232,14 +162,7 @@ export function applyLook(character: THREE.Group, look: Look): void {
 export function createCharacter(look: Look = DEFAULT_LOOK): THREE.Group {
   const character = new THREE.Group();
   character.name = "character";
-  character.add(
-    buildHead(),
-    buildFace(),
-    buildHair(),
-    buildTorso(),
-    buildArms(),
-    buildLegs(),
-  );
+  character.add(buildHead(), buildFace(), buildHair());
   applyLook(character, look);
   return character;
 }

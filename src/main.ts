@@ -23,7 +23,6 @@ if (root && viewport) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(...sizeOf());
   viewport.appendChild(renderer.domElement);
-  // The draft is a preview. Nothing is confirmed or saved yet.
   const draft = createDraft();
   // The town builds on the first visit. The title screen opens faster.
   let town: TownView | undefined;
@@ -35,12 +34,15 @@ if (root && viewport) {
       preview.setLook(draft.look());
       return draft.look();
     },
+    confirm: () => draft.confirm().look,
     enterTown() {
+      const character = draft.confirmed();
+      if (!character) return;
       town ??= createTownView(...sizeOf(), TOWN, (shop) => {
         app.openRoom(shop);
         setSceneLabel();
       });
-      town.setLook(draft.look());
+      town.setLook(character.look);
       const view = new URLSearchParams(window.location.search).get("view");
       town.setOverhead(view === "overhead");
       town.toSquare();
@@ -56,6 +58,8 @@ if (root && viewport) {
       room: STRINGS.roomSceneLabel,
       title: STRINGS.sceneLabel,
       creator: STRINGS.sceneLabel,
+      outfit: STRINGS.sceneLabel,
+      confirmed: STRINGS.sceneLabel,
     };
     const label = labels[app.current()];
     viewport.setAttribute("aria-label", label);
