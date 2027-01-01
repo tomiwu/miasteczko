@@ -1,46 +1,40 @@
 import * as THREE from "three";
-import { createTestScene } from "./scene";
+import { mountApp } from "./app";
+import { createPreview } from "./preview";
 import { STRINGS } from "./strings";
 import "./style.css";
 
-const titleElement = document.getElementById("title");
-if (titleElement) {
-  titleElement.textContent = STRINGS.appTitle;
-}
-
+const root = document.getElementById("app");
 const viewport = document.getElementById("viewport");
-if (viewport) {
-  const width = viewport.clientWidth || window.innerWidth;
-  const height = viewport.clientHeight || window.innerHeight;
-  const handle = createTestScene(width, height);
+if (root && viewport) {
+  viewport.setAttribute("aria-label", STRINGS.sceneLabel);
+  const sizeOf = (): [number, number] => [
+    viewport.clientWidth || window.innerWidth,
+    viewport.clientHeight || window.innerHeight,
+  ];
 
+  const preview = createPreview(...sizeOf());
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     preserveDrawingBuffer: true,
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(width, height);
+  renderer.setSize(...sizeOf());
   viewport.appendChild(renderer.domElement);
+  mountApp(root, preview);
 
-  const renderFrame = (): void => {
-    handle.step(1 / 60);
-    renderer.render(handle.scene, handle.camera);
-  };
+  window.addEventListener("resize", () => {
+    preview.resize(...sizeOf());
+    renderer.setSize(...sizeOf());
+  });
 
-  renderFrame();
-
-  const onResize = (): void => {
-    const nextWidth = viewport.clientWidth || window.innerWidth;
-    const nextHeight = viewport.clientHeight || window.innerHeight;
-    handle.resize(nextWidth, nextHeight);
-    renderer.setSize(nextWidth, nextHeight);
-    renderer.render(handle.scene, handle.camera);
-  };
-
-  window.addEventListener("resize", onResize);
-
-  const loop = (): void => {
-    renderFrame();
+  // One animation loop drives the whole game.
+  let lastTime = 0;
+  const loop = (time: number): void => {
+    preview.step(Math.min((time - lastTime) / 1000, 0.1));
+    lastTime = time;
+    renderer.render(preview.scene, preview.camera);
+    viewport.dataset.yaw = String(preview.yawDegrees());
     window.requestAnimationFrame(loop);
   };
   window.requestAnimationFrame(loop);
