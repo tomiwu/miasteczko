@@ -269,9 +269,7 @@ async function runAgentPhase(
       }
       throw new Error(`All agents stalled during ${phaseName}.`);
     }
-    throw new Error(
-      `${phaseName} failed (exit ${result.exitCode}): ${output.slice(-800)}`,
-    );
+    throw new Error(`${phaseName} failed: ${output.slice(-800)}`);
   }
 }
 
