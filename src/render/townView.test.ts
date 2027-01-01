@@ -134,6 +134,26 @@ describe("town view play camera", () => {
     expect([...cut]).toEqual([]);
   });
 
+  it("hides a lamp or a flower bed close to the camera only", () => {
+    const v = createTownView(1280, 720);
+    const decor: THREE.Object3D[] = [];
+    v.scene.traverse((o) => {
+      if (["lamp", "garden", "bench", "fountain"].includes(o.name)) {
+        decor.push(o);
+      }
+    });
+    for (let turn = 0; turn < 8; turn += 1) {
+      v.walker.heading = TOWN.spawnHeading + (turn * Math.PI) / 4;
+      v.step(0);
+      const shown = decor.filter(visible);
+      const gaps = shown.map((o) => distance(o.position, v.camera.position));
+      expect(Math.min(...gaps)).toBeGreaterThan(5);
+      expect(shown.length).toBeGreaterThan(decor.length / 2);
+    }
+    v.setOverhead(true);
+    expect(decor.every(visible)).toBe(true);
+  });
+
   it("keeps the player and the tower cap in view beside the market trees", () => {
     const v = createTownView(1280, 720);
     v.camera.updateMatrixWorld();

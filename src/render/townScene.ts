@@ -357,6 +357,8 @@ function building(
   parent.add(group);
 }
 
+const CLOSE = 5;
+
 // Hide each building and tree on the line from the player to the camera.
 // Without a line, show them all.
 export function hideBlockers(
@@ -366,10 +368,25 @@ export function hideBlockers(
 ): void {
   const trees = town.getObjectByName("trees")!;
   hideTrees(trees, trees.userData["points"] as readonly Point[], line, view);
+  const close = line && besideCamera(line);
   for (const child of town.children) {
     const solids = (child.userData["solids"] ?? []) as readonly Box[];
-    child.visible = !line || !solids.some((box) => boxesOverlap(box, line));
+    const areas = child.userData["decor"] ? [line, close] : [line];
+    child.visible = !areas.some(
+      (area) => area && solids.some((box) => boxesOverlap(box, area)),
+    );
   }
+}
+
+// The line ends at the camera. Small items in this area look too large.
+function besideCamera(line: Box): Box {
+  return {
+    ...line,
+    x: line.x + line.hu * Math.cos(line.a),
+    z: line.z + line.hu * Math.sin(line.a),
+    hu: CLOSE,
+    hv: CLOSE,
+  };
 }
 
 export function buildTownScene(map: TownMap): THREE.Group {
@@ -394,9 +411,13 @@ export function buildTownScene(map: TownMap): THREE.Group {
     group.add(mesh);
   };
   map.market.forEach((b, i) => add(b, house(b, i, "market")));
-  for (const { box, kind } of map.furniture) add(box, model(box, kind));
+  const addDecor = (box: Box, mesh: THREE.Mesh) => {
+    mesh.userData["decor"] = true;
+    add(box, mesh);
+  };
+  for (const { box, kind } of map.furniture) addDecor(box, model(box, kind));
   for (const bed of map.gardens)
-    add({ ...bed, hu: 2, hv: 2 }, model(bed, "garden"));
+    addDecor({ ...bed, hu: 2, hv: 2 }, model(bed, "garden"));
   for (const pool of map.pools) group.add(model(pool, "pool"));
   add(map.pools[1]!, model(map.pools[1]!, "slide"));
   const points = [...map.trees, ...ringPoints(map)];
