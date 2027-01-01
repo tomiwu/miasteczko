@@ -12,7 +12,13 @@ A girl of about 7 years. She reads a little Polish. The game uses icons first an
 3. She appears on the market square.
 
 ## The town (stylized Uniejów)
-Market square with colorful low houses, a white bell tower, the brick castle in a green park, the brick church, the Warta river with a small wooden bridge, and the thermal pools with water slides and steam.
+Low houses surround the market square.
+The brick church stands northwest of the square.
+A separate white bell tower stands between the church and the square.
+The pedestrian bridge and the Łęczycka road bridge cross the Warta.
+On the other bank, a wooden bridge leads to the castle in the park.
+The thermal pools and water slides are southeast of the castle.
+Keep natural gaps along residential streets for building plots.
 
 ## Places and activities (no "game over", nothing to lose)
 - Hair salon: choose a hair style and a color, see it in a mirror.
@@ -21,9 +27,15 @@ Market square with colorful low houses, a white bell tower, the brick castle in 
 - Cinema: choose a film poster and watch a short cartoon scene.
 - Karate dojo: tap in time to do moves and earn belts, white to black.
 - Swimming pool: swim and collect stars and rings.
+- Home: choose a free house or build one on an empty plot.
+  Select walls, a roof, a door, windows and colors.
+  Go inside and decorate the room with furniture.
 
 ## Progress
-She earns coins in karate and in the pool. She spends them in the salons and the shop. The game saves automatically in the browser.
+She earns coins in karate and in the pool.
+She spends them in the salons and the shop.
+She can also buy furniture at home.
+The game saves her progress and her home in browser localStorage.
 
 ## Safety
 No chat, no ads, no links out, no account, no data collection, no real money. No real family names or photos.
@@ -32,4 +44,6 @@ No chat, no ads, no links out, no account, no data collection, no real money. No
 Chibi anime characters, low-poly 3D with toon shading, soft pastel colors, calm music, a mute button.
 
 ## First version
-Character creator, town walk, hair salon, clothes shop. Then nail salon, pool, karate, cinema.
+The first version includes the character creator, town walk, hair salon and clothes shop.
+Reserve houses and plots on the map.
+Add the nail salon, pool, karate, cinema and Home after the MVP.

@@ -46,11 +46,22 @@ The player must be able to complete this path without help:
   Never remove a purchase, a belt or a reward after a mistake.
 - **Q7. Order.** Make the creator first. Then add the town walk, hair salon and clothes shop.
   After the MVP, add the nail salon, pool, karate and cinema in that order.
+  Reserve space for Home on the town map during the MVP.
+  Start Home only after the town map and the full MVP path are complete.
 - **Q8. Coins.** Earn coins in the pool and at karate.
-  Spend coins only in the salons and the shop.
+  Spend coins in the salons and the clothes shop.
+  After the MVP, the player can also buy furniture at home.
   Show the price before confirmation. Never allow a negative balance.
 - **Q9. Town.** Use the real name Uniejów. Use invented shop names.
   Show the market square, church, Warta river, castle in the park and thermal pools.
+- **Q10. Home.** Owner decision: 1 January 2027 at 19:11 Europe/Warsaw.
+  The player can choose a free house in town.
+  As an alternative, she can build a simple house on an empty plot.
+  She selects ready-made walls, a roof, a door and windows.
+  She chooses the colors.
+  She can enter her home.
+  She can buy furniture with coins to decorate the room.
+  Save her home in localStorage.
 
 | Place | Activity | Result |
 | --- | --- | --- |
@@ -60,16 +71,43 @@ The player must be able to complete this path without help:
 | Swimming pool | Swim to rings or stars. | Collect a set to earn coins. |
 | Karate | Tap in time with a visible cue. | Show a move. Earn coins and belts from white to black. |
 | Cinema | Select a film poster. | Watch a short original cartoon. Replay it or leave. |
+| Home | Choose a house or build one on a plot. Decorate the room. | Keep the house, furniture and room layout after each visit. |
 
 **Real geography.** The owner made this decision on 1 January 2027 at 19:06 Europe/Warsaw.
-The layout comes from `docs/concept/town-layout.md`.
-That file will be added later. The draft is in progress.
-Put the thermal park (Termy) on the opposite bank of the Warta from the old town.
-Show the church with its real tower. Put the castle in its real place.
+Wait for `docs/concept/town-layout.md` on `main` before you place landmarks or home sites.
+Test movement on a neutral surface in the meantime.
 Keep the cute toon style. Real geography takes priority over the concept images.
 Do not guess positions, distances or crossings.
-Wait for the layout file before you place the landmarks.
-Test movement on a neutral surface in the meantime.
+
+- Put the old town on the northeast bank of the Warta.
+  Put the church northwest of the market square (Rynek).
+  Put the separate white bell tower between the church and Rynek.
+  Keep the center of Rynek free of buildings.
+- Put the castle, its park and the thermal park (Termy) on the southwest bank.
+  Put Termy southeast of the castle.
+  The pedestrian bridge and the Łęczycka road bridge cross the Warta.
+  The wooden bridge leads to the castle entrance.
+- Reserve existing town houses and empty building plots on residential streets.
+  Use gaps that look natural in the Uniejów layout.
+  Do not remove buildings or move landmarks to make space.
+  Keep sites clear of public squares, parks, water, paths and bridge entrances.
+  Give each site a stable ID and a clear route from the street to the door.
+  During the MVP, show ordinary houses and empty plots without Home controls.
+
+### Home after the MVP
+
+1. Show different icons for a free house and a plot.
+   Use short Polish labels, for example, `Dom` and `Działka`.
+2. Show a preview at the selected site.
+   On a plot, show each part and color change on the house.
+   Keep the house inside the plot.
+3. Ask the player to confirm one home.
+   If she cancels, do not change the map or the save.
+4. Let the player walk through the front door.
+   Use the same door for the return to the street.
+5. Show furniture with prices inside the room.
+   Let the player put each item she owns in a free place.
+   Keep the exit clear.
 
 ### Default game rules
 
@@ -83,10 +121,16 @@ Test movement on a neutral surface in the meantime.
   Give 2 coins for each set of five pool items or five correct karate moves.
   Keep progress after a missed cue. Allow repeat rewards for new sets.
   Do not pay twice for the same set. The cinema is free.
+- **Home prices:** The house, plot, parts and colors are free.
+  Charge 2 coins once for each furniture item.
+  Let the player move an item she owns for free.
 - **Sound:** Start calm music only after the first input.
   Always show a mute button. Keep all cues visible without sound.
 - **Save:** Use one automatic save in browser localStorage.
   Use a game-specific key and a version field. Save confirmed changes and rewards.
+  Save the home site ID, house parts, colors, furniture and item positions with the balance.
+  If an older save has no home, let the player choose one.
+  Keep all previous progress.
   Restore the character at the square. Keep the mute setting.
   Do not overwrite an unreadable save without confirmation.
   Warn the player if storage is not available. Allow play in memory.
@@ -206,6 +250,11 @@ Set these rules before issue creation.
 5. Check movement with the mouse and the arrow keys.
    Check solid walls, river banks, valid crossings and door exits.
    Compare the map with the layout file. Compare style with the concept images.
+   Check the route to each reserved site.
+   After the MVP, test each Home choice in a separate save.
+   Cancel a preview. Confirm a home. Enter it. Buy and move furniture.
+   Reload at the square. Visit the same home again.
+   Check the house, room layout, clear exit and coin balance.
 6. Use Playwright on the release artifact under `/miasteczko/`.
    Run the full suite on the oldest supported Chrome version.
    Check rendered pixels, not only a canvas element.

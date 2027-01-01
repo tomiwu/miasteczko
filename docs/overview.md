@@ -16,6 +16,21 @@ and the [glossary](../GLOSSARY.md).
 On the next visit, load the saved character at the square.
 Do not repeat the initial coin payment.
 
+## Home after the MVP
+
+Start Home only when the town map and the full MVP path are complete.
+Show icons with simple Polish text.
+The player can choose a free house or an empty plot.
+On a plot, she builds a house from ready-made walls, a roof, a door and windows.
+She can preview the colors before she confirms the house.
+Neither choice costs coins.
+
+The player walks through the front door to enter her home.
+Inside, she can buy furniture for 2 coins per item.
+She can move each item she owns for free.
+Keep the exit clear.
+Return her to the street outside the same door.
+
 ## System boundaries
 
 GitHub Pages serves static files under `/miasteczko/`.
@@ -45,14 +60,26 @@ It does not read the clock, the page or Three.js directly.
 The renderer reads the state.
 It does not change the coin balance.
 
-The town uses one map for paths, solid objects and doors.
-The layout source will be `docs/concept/town-layout.md`.
+The town uses one map for paths, solid objects, doors and home sites.
+Use `docs/concept/town-layout.md` when it is on `main`.
 The town image gives the art style only.
+Keep the church and its separate bell tower on the old town bank.
+Keep the castle and Termy across the Warta.
+
+During the MVP, reserve houses and plots without Home controls.
+Use natural gaps along residential streets for plots.
+Keep landmarks, public spaces and routes clear.
+Give each site a stable ID, a boundary and a door position.
+After confirmation, use the same boundary for the house model and the solid walls.
+Connect its door to the street.
 
 Keep each preview separate from the saved state.
 On confirmation, check the price and ownership together.
 Apply the change and the payment once.
 Write one complete save record.
+Keep the site ID, parts, colors, furniture and item positions with the coin balance in localStorage.
+If an older save has no home, keep the previous progress.
+On reload, restore the house on the map before the player leaves the square.
 Do not save open menus, unfinished actions or browser events.
 If storage fails, continue in memory.
 Show a save warning with an icon.
