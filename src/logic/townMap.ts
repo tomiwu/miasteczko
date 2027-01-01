@@ -81,6 +81,8 @@ export interface TownMap {
   readonly streets: readonly Street[];
   readonly sites: readonly Site[];
   readonly square: Box;
+  readonly market: readonly Box[];
+  readonly gardens: readonly Box[];
   readonly beach: Box;
   readonly park: Box;
   readonly pools: readonly Box[];
@@ -246,8 +248,19 @@ function buildSite(spec: SiteSpec, street: Street): Site {
   };
 }
 
-function buildTrees(park: Box, blocked: readonly Box[]): Box[] {
+function treeRows(): Box[] {
   const trees: Box[] = [];
+  // Rows west of the pools, north of the castle and behind the church.
+  for (let i = 0; i < 18; i++) {
+    trees.push(metres(-190 - (i % 3) * 9, -320 - i * 10, 2, 2, 0));
+    trees.push(metres(-230 + i * 5, -130 + (i % 4) * 7, 2, 2, 0));
+    trees.push(metres(-47 + i * 6, 25 + (i % 3) * 7, 2, 2, 0));
+  }
+  return trees;
+}
+
+function buildTrees(park: Box, blocked: readonly Box[]): Box[] {
+  const trees = treeRows();
   for (let east = -325; east < -240; east += 16) {
     for (let north = -320; north < 170; north += 16) {
       // A fixed jitter keeps the trees the same in each visit.
@@ -260,6 +273,37 @@ function buildTrees(park: Box, blocked: readonly Box[]): Box[] {
     }
   }
   return trees;
+}
+
+// Use the axes of the square. The front of each house faces the square.
+function aroundSquare(square: Box) {
+  const place = (
+    u: number,
+    v: number,
+    turn: number,
+    hu: number,
+    hv: number,
+  ): Box => ({
+    x: square.x + u * Math.cos(square.a) - v * Math.sin(square.a),
+    z: square.z + u * Math.sin(square.a) + v * Math.cos(square.a),
+    a: square.a + (turn * Math.PI) / 2,
+    hu,
+    hv,
+  });
+  const market = [
+    ...[-5, 3, 11].map((v) => place(-20, v, -1, 3.5, 3)),
+    ...[-10, -2, 6].map((v) => place(20, v, 1, 3.5, 3)),
+    ...[-6, 2].map((u) => place(u, -22, 0, 3.5, 3)),
+    ...[3, 11].map((u) => place(u, 22, 2, 3.5, 3)),
+  ];
+  const gardens = [
+    place(-11, -3, 0, 2, 2),
+    place(-4, -13, 0, 2, 2),
+    place(-11, 10, 0, 2, 2),
+    place(11, 11, 0, 2, 2),
+    place(11, -5, 0, 2, 2),
+  ];
+  return { market, gardens };
 }
 
 function buildMap(): TownMap {
@@ -313,6 +357,7 @@ function buildMap(): TownMap {
     streets,
     sites,
     square,
+    ...aroundSquare(square),
     beach,
     park,
     pools,
@@ -334,6 +379,8 @@ export function solidBoxes(map: TownMap): Box[] {
   return [
     ...map.landmarks.flatMap((l) => l.parts),
     ...map.pools,
+    ...map.market,
+    ...map.gardens,
     ...map.trees,
     ...map.sites.filter((s) => s.type === "house").map((s) => s.boundary),
   ];

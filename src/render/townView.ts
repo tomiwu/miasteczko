@@ -18,13 +18,23 @@ import {
   type Controls,
   type Walker,
 } from "../logic/walker";
-import { buildOverheadMarks, buildTownScene, DECK_HEIGHT } from "./townScene";
+import {
+  buildOverheadMarks,
+  buildTownScene,
+  DECK_HEIGHT,
+  hideBlockers,
+  strip,
+} from "./townScene";
 
 const FOV = 55;
 // The play camera stands behind the character and above it.
 export const CAMERA_BACK = 9;
 export const CAMERA_UP = 5.5;
 const LOOK_AHEAD = 4;
+// The distance from a landmark door in a test view.
+const VISIT_GAP = 9;
+// Less than the character radius. A wall at the side of the player stays in view.
+const SIGHT_HALF = 0.4;
 // The overhead camera stays above the tallest roof and mark.
 const MARK_CLEARANCE = 20;
 
@@ -45,6 +55,9 @@ export interface TownView {
   resize(width: number, height: number): void;
   // Puts the character on the square. New and restored visits both start here.
   toSquare(): void;
+  // For the test views only. Puts the character in front of a landmark door.
+  // An unknown name has no effect.
+  visit(id: string | null): void;
   // True while a shop room is open. The town ignores input then.
   roomOpen(): boolean;
   // Closes the room. The character stands outside the same door.
@@ -84,19 +97,32 @@ export function createTownView(
   const keys = new Set<string>();
   const doors = createDoorTracker(buildShops(map));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xd6f0ff);
+  const haze = new THREE.Fog(0xbfeaff, 48, 163);
+  scene.background = haze.color;
+  scene.fog = haze;
   scene.add(new THREE.AmbientLight(0xffffff, 1.1));
   const sun = new THREE.DirectionalLight(0xfff4d6, 1.6);
   sun.position.set(60, 120, 80);
   scene.add(sun);
-  scene.add(buildTownScene(map));
+  const town = buildTownScene(map);
+  scene.add(town);
   const marks = buildOverheadMarks(map, routesToSites(map));
   marks.visible = false;
   scene.add(marks);
   const character = createCharacter();
   scene.add(character);
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.72, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: 0x674768,
+      transparent: true,
+      opacity: 0.23,
+    }),
+  );
+  scene.add(shadow);
 
-  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 3000);
+  // Cut off nearby trees and walls behind the player. Keep the ground in view.
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 7.6, haze.far);
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -104,6 +130,7 @@ export function createTownView(
     const deck =
       onBridge(map, walker) || boxContains(map.castleApproach, walker);
     character.position.set(walker.x, deck ? DECK_HEIGHT : 0, walker.z);
+    shadow.position.copy(character.position).y += 0.09;
     character.rotation.y = walker.heading;
   };
   // The camera follows the heading. It always looks over the shoulder.
@@ -116,7 +143,8 @@ export function createTownView(
       walker.z - fz * CAMERA_BACK,
     );
     camera.up.set(0, 1, 0);
-    camera.lookAt(walker.x + fx * LOOK_AHEAD, 1.5, walker.z + fz * LOOK_AHEAD);
+    camera.lookAt(walker.x + fx * LOOK_AHEAD, 3.1, walker.z + fz * LOOK_AHEAD);
+    hideBlockers(town, strip(walker, camera.position, SIGHT_HALF));
   };
   // The test view looks straight down. North is at the top of the screen.
   const placeOverhead = (): void => {
@@ -131,6 +159,7 @@ export function createTownView(
     camera.position.set(centreX, fit + MARK_CLEARANCE, centreZ);
     camera.up.set(0, 0, -1);
     camera.lookAt(centreX, 0, centreZ);
+    hideBlockers(town);
   };
   const place = (): void => {
     placeCharacter();
@@ -164,6 +193,9 @@ export function createTownView(
     setLook: (look) => applyLook(character, look),
     setOverhead(on): void {
       marks.visible = on;
+      scene.fog = on ? null : haze;
+      camera.far = on ? 3000 : haze.far;
+      camera.updateProjectionMatrix();
       place();
     },
     isOverhead: () => marks.visible,
@@ -191,6 +223,17 @@ export function createTownView(
       keys.clear();
       doors.reset();
       place();
+    },
+    visit(id): void {
+      const landmark = map.landmarks.find((l) => l.id === id);
+      if (landmark) {
+        const { door, parts } = landmark;
+        const heading = Math.atan2(parts[0]!.x - door.x, parts[0]!.z - door.z);
+        walker.x = door.x - Math.sin(heading) * VISIT_GAP;
+        walker.z = door.z - Math.cos(heading) * VISIT_GAP;
+        walker.heading = heading;
+        place();
+      }
     },
     roomOpen: () => doors.open() !== null,
     leaveRoom(): void {

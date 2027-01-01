@@ -1,8 +1,14 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { boxContains } from "../logic/geometry";
 import { createRouter } from "../logic/path";
 import { createTerrain } from "../logic/terrain";
-import { TOWN } from "../logic/townMap";
+import {
+  CHARACTER_RADIUS,
+  solidBoxes,
+  TOWN,
+  withAllSitesBuilt,
+} from "../logic/townMap";
 import {
   MARK_HOUSE,
   MARK_PLOT,
@@ -42,13 +48,14 @@ describe("town scene", () => {
     let triangles = 0;
     for (const mesh of meshes(scene)) {
       const count = mesh instanceof THREE.InstancedMesh ? mesh.count : 1;
-      triangles += ((mesh.geometry.index?.count ?? 0) / 3) * count;
+      const vertices = mesh.geometry.getAttribute("position").count;
+      triangles += ((mesh.geometry.index?.count ?? vertices) / 3) * count;
     }
     expect(triangles).toBeLessThan(60000);
   });
 
   it("keeps every building above the ground and the scene in bounds", () => {
-    // The outline shells are 5% larger. They sink into the ground. Skip them.
+    // The larger outline shells go below the ground. Skip them.
     const lit = meshes(scene).filter(
       (m) => (m.material as THREE.Material).side !== THREE.BackSide,
     );
@@ -93,6 +100,80 @@ describe("town scene", () => {
     }
   });
 
+  it("shows a model at each solid and leaves the plots empty", () => {
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, -1, 0);
+    const height = (x: number, z: number) => {
+      ray.ray.origin.set(x, 40, z);
+      return ray.intersectObject(scene)[0]!.point.y;
+    };
+    for (const box of solidBoxes(TOWN)) {
+      expect(height(box.x, box.z)).toBeGreaterThan(0.2);
+    }
+    for (const { boundary: b, type, id } of TOWN.sites) {
+      for (let u = -b.hu; u <= b.hu; u += 0.5) {
+        for (let v = -b.hv; v <= b.hv; v += 0.5) {
+          const x = b.x + u * Math.cos(b.a) - v * Math.sin(b.a);
+          const z = b.z + u * Math.sin(b.a) + v * Math.cos(b.a);
+          if (type === "plot") expect(height(x, z), id).toBeLessThan(0.1);
+          else expect(height(x, z), id).toBeGreaterThan(3);
+        }
+      }
+    }
+  });
+
+  it("keeps the low part of each model inside its solid area", () => {
+    // The player stops one radius from a solid. A model must not go past that.
+    const solids = [...solidBoxes(TOWN), TOWN.castleApproach];
+    const v = new THREE.Vector3();
+    const models = meshes(scene).filter(
+      (m) => m.name && m.name !== "door" && !(m instanceof THREE.InstancedMesh),
+    );
+    expect(models.length).toBeGreaterThan(20);
+    for (const m of models) {
+      const p = m.geometry.getAttribute("position");
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+        const inside = solids.some((s) => boxContains(s, v, CHARACTER_RADIUS));
+        expect(v.y > 2 || inside, m.name).toBe(true);
+      }
+    }
+  });
+
+  it("keeps the models out of each route to a house or plot", () => {
+    const router = createRouter(createTerrain(withAllSitesBuilt(TOWN)));
+    for (const site of TOWN.sites) {
+      let start = new THREE.Vector3(TOWN.spawn.x, 1, TOWN.spawn.z);
+      const route = router.route(TOWN.spawn, site.door);
+      expect(route?.at(-1), site.id).toEqual(site.door);
+      for (const p of route!) {
+        const end = new THREE.Vector3(p.x, 1, p.z);
+        const direction = end.clone().sub(start).normalize();
+        const ray = new THREE.Raycaster(
+          start,
+          direction,
+          0,
+          start.distanceTo(end),
+        );
+        expect(ray.intersectObject(scene).length, site.id).toBe(0);
+        start = end;
+      }
+    }
+  });
+
+  it("puts one turret on the castle and the slides at the south pool", () => {
+    const castle = TOWN.landmarks.find((l) => l.id === "castle")!;
+    const turrets = meshes(scene).filter((m) => m.name === "turret");
+    expect(turrets).toHaveLength(1);
+    const { x, z } = castle.parts[1]!;
+    expect(turrets[0]!.position).toMatchObject({ x, z });
+    const south = Math.max(...TOWN.pools.map((p) => p.z));
+    expect(scene.getObjectByName("slide")!.position.z).toBe(south);
+    expect(meshes(scene).filter((m) => m.name === "market")).toHaveLength(
+      TOWN.market.length,
+    );
+  });
+
   it("draws no home marks in the play scene", () => {
     const colors = colorsOf(scene);
     expect(colors).not.toContain(MARK_HOUSE);
@@ -106,6 +187,10 @@ describe("overhead marks", () => {
     TOWN.sites.map((s) => [s.id, router.route(TOWN.spawn, s.door) ?? []]),
   );
   const marks = buildOverheadMarks(TOWN, routes);
+
+  it("keeps each mark on the ground plane for the perspective camera", () => {
+    for (const mesh of meshes(marks)) expect(mesh.position.y).toBe(0);
+  });
 
   it("marks houses and plots in two colors with routes", () => {
     const colors = colorsOf(marks);

@@ -5,6 +5,9 @@ test("renders visible 3D pixels without page errors", async ({ page }) => {
   page.on("pageerror", (error) => {
     pageErrors.push(error.message);
   });
+  page.on("console", (message) => {
+    if (message.type() === "error") pageErrors.push(message.text());
+  });
 
   await page.goto("./", { waitUntil: "networkidle" });
   await expect(page.locator("#title")).toHaveText("Miasteczko");

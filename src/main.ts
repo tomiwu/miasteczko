@@ -41,10 +41,10 @@ if (root && viewport) {
         setSceneLabel();
       });
       town.setLook(draft.look());
-      town.setOverhead(
-        new URLSearchParams(window.location.search).get("view") === "overhead",
-      );
+      const view = new URLSearchParams(window.location.search).get("view");
+      town.setOverhead(view === "overhead");
       town.toSquare();
+      town.visit(view);
     },
     leaveRoom: () => town?.leaveRoom(),
   });
