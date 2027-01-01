@@ -1,0 +1,47 @@
+# Sandcastle image for miasteczko (tag: localhost/sandcastle:miasteczko).
+# Contains every CI tool: Node 26.15.1, git, gh, Chrome for Testing 156.0.8078.47,
+# Playwright deps, Claude Code 2.1.358 and Cursor CLI (agent).
+# Check free disk before building. Do not build while another loop image builds.
+FROM docker.io/library/node:26.15.1-bookworm-slim
+
+RUN apt-get -o Acquire::Retries=5 update && apt-get install -y --no-install-recommends \
+    git curl jq unzip ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+# GitHub CLI
+RUN curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+    | dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg \
+  && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+    > /etc/apt/sources.list.d/github-cli.list \
+  && apt-get -o Acquire::Retries=5 update && apt-get install -y --no-install-recommends gh \
+  && rm -rf /var/lib/apt/lists/*
+
+# Playwright system deps + Chrome for Testing 156.0.8078.47 (matches CI)
+ARG PLAYWRIGHT_VERSION=1.66.1
+RUN npx -y playwright@${PLAYWRIGHT_VERSION} install-deps chromium \
+  && mkdir -p /opt/cft \
+  && curl -fsSL https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.47/linux64/chrome-linux64.zip -o /tmp/chrome.zip \
+  && unzip -q /tmp/chrome.zip -d /opt/cft \
+  && rm -f /tmp/chrome.zip \
+  && chmod -R a+rX /opt/cft \
+  && ln -sf /opt/cft/chrome-linux64/chrome /usr/local/bin/chromium \
+  && rm -rf /var/lib/apt/lists/* /root/.npm
+ENV CHROME_PATH=/opt/cft/chrome-linux64/chrome
+
+# Claude Code CLI (primary loop agent)
+ARG CLAUDE_CODE_VERSION=2.1.358
+RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && rm -rf /root/.npm
+
+ARG AGENT_UID=1000
+ARG AGENT_GID=1000
+RUN groupmod -o -g $AGENT_GID node && usermod -o -u $AGENT_UID -g $AGENT_GID -d /home/agent -m -l agent node \
+  && chmod -R a+rwX /home/agent && chmod 1777 /tmp
+USER ${AGENT_UID}:${AGENT_GID}
+WORKDIR /home/agent
+ENV HOME=/home/agent
+ENV PATH=/home/agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Cursor CLI (local fallback when Claude hits a usage limit; never cloud agents)
+RUN curl -fsSL https://cursor.com/install | bash && /home/agent/.local/bin/agent --version
+
+ENTRYPOINT ["sleep", "infinity"]
