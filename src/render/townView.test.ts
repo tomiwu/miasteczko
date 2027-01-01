@@ -34,7 +34,7 @@ function markMeshes(view: TownView): THREE.Mesh[] {
 const view = createTownView(1280, 720);
 
 describe("town view play camera", () => {
-  it("starts on Rynek with the character in the scene", () => {
+  it("starts on the market square with the character in the scene", () => {
     view.toSquare();
     expect(distance(view.walker, TOWN.spawn)).toBe(0);
     expect(view.character.position.x).toBe(TOWN.spawn.x);

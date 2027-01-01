@@ -1,4 +1,4 @@
-// The two banks of the Warta at one north position, in world units.
+// The two banks of the river at one north position, in world units.
 export interface BankRow {
   readonly z: number;
   readonly west: number;

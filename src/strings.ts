@@ -12,7 +12,7 @@ export const STRINGS = {
   backIcon: "⌂",
   toTown: "Do miasta",
   toTownIcon: "➜",
-  townSceneLabel: "Uniejów w 3D",
+  townSceneLabel: "Miasteczko w 3D",
   townHint: "Kliknij, aby iść",
   townHintIcon: "☝",
   chosen: "Wybrane",

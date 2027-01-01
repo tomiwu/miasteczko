@@ -18,7 +18,7 @@ const STREET_HALF = 2.5;
 const BRIDGE_ENTRANCE = 10;
 
 // Real positions come from docs/concept/town-layout.md and its PNG map.
-// The origin is the collegiate church. East and north are in metres.
+// The origin is the brick church. East and north are in metres.
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
 
 function world(east: number, north: number): Point {
@@ -43,7 +43,8 @@ function metres(
   };
 }
 
-export type LandmarkKind = "church" | "tower" | "townhall" | "castle" | "termy";
+export type LandmarkKind =
+  "church" | "tower" | "townhall" | "castle" | "thermal";
 export type SiteType = "house" | "plot";
 
 export interface Landmark {
@@ -79,11 +80,11 @@ export interface TownMap {
   readonly landmarks: readonly Landmark[];
   readonly streets: readonly Street[];
   readonly sites: readonly Site[];
-  readonly rynek: Box;
+  readonly square: Box;
   readonly beach: Box;
   readonly park: Box;
   readonly pools: readonly Box[];
-  // The wooden bridge to the castle door. It does not cross the Warta.
+  // The wooden bridge to the castle door. It does not cross the river.
   readonly castleApproach: Box;
   readonly trees: readonly Box[];
   // Areas that a home site must not touch. The river is a separate check.
@@ -118,7 +119,7 @@ function buildLandmarks(): Landmark[] {
       // The round tower is at the northeast corner.
       metres(-191, -162, 9, 9, 25),
     ),
-    landmark("termy", "E", metres(-145, -405, 90, 26, 72)),
+    landmark("thermal", "E", metres(-145, -405, 90, 26, 72)),
   ];
 }
 
@@ -130,14 +131,14 @@ interface StreetSpec {
   length: number;
 }
 
-// Streets follow the PNG map. It does not show Turecka.
-// The layout text puts Turecka between Bogumiła and the pedestrian bridge.
+// Streets follow the PNG map. It does not show the west street.
+// The layout text puts it between the south street and the pedestrian bridge.
 const STREET_SPECS: readonly StreetSpec[] = [
-  { id: "targowa", east: 110, north: 12, degrees: 121.9, length: 163 },
-  { id: "dabska", east: 140, north: -49, degrees: 20.9, length: 123 },
-  { id: "bogumila", east: 87, north: -83, degrees: -62.6, length: 541 },
-  { id: "turecka", east: 134, north: -178, degrees: 187.7, length: 142 },
-  { id: "leczycka", east: 212, north: -606, degrees: 17, length: 130 },
+  { id: "north", east: 110, north: 12, degrees: 121.9, length: 163 },
+  { id: "east", east: 140, north: -49, degrees: 20.9, length: 123 },
+  { id: "south", east: 87, north: -83, degrees: -62.6, length: 541 },
+  { id: "west", east: 134, north: -178, degrees: 187.7, length: 142 },
+  { id: "main-road", east: 212, north: -606, degrees: 17, length: 130 },
 ];
 
 // A street box starts at its first point. Its u axis is the street.
@@ -165,53 +166,53 @@ interface SiteSpec {
 // A house stands on a real building. A plot is in a real gap.
 const SITE_SPECS: readonly SiteSpec[] = [
   {
-    id: "house-targowa-1",
+    id: "house-north-1",
     type: "house",
-    street: "targowa",
+    street: "north",
     along: 12,
     side: 1,
   },
-  { id: "plot-targowa-1", type: "plot", street: "targowa", along: 42, side: 1 },
+  { id: "plot-north-1", type: "plot", street: "north", along: 42, side: 1 },
   {
-    id: "plot-targowa-2",
+    id: "plot-north-2",
     type: "plot",
-    street: "targowa",
+    street: "north",
     along: 108,
     side: 1,
   },
   {
-    id: "house-dabska-1",
+    id: "house-east-1",
     type: "house",
-    street: "dabska",
+    street: "east",
     along: 20,
     side: -1,
   },
-  { id: "plot-dabska-1", type: "plot", street: "dabska", along: 88, side: 1 },
+  { id: "plot-east-1", type: "plot", street: "east", along: 88, side: 1 },
   {
-    id: "house-bogumila-1",
+    id: "house-south-1",
     type: "house",
-    street: "bogumila",
+    street: "south",
     along: 25,
     side: -1,
   },
   {
-    id: "house-bogumila-2",
+    id: "house-south-2",
     type: "house",
-    street: "bogumila",
+    street: "south",
     along: 93,
     side: 1,
   },
   {
-    id: "plot-bogumila-1",
+    id: "plot-south-1",
     type: "plot",
-    street: "bogumila",
+    street: "south",
     along: 243,
     side: -1,
   },
   {
-    id: "house-bogumila-3",
+    id: "house-south-3",
     type: "house",
-    street: "bogumila",
+    street: "south",
     along: 310,
     side: 1,
   },
@@ -280,7 +281,7 @@ function buildMap(): TownMap {
     hv: 1.2,
     a: (castle.parts[0] as Box).a + Math.PI / 2,
   };
-  const rynek = metres(90, -40, 60, 70, 25.5);
+  const square = metres(90, -40, 60, 70, 25.5);
   const park = metres(-285, -150, 90, 340, 0);
   const beach = metres(-49, -332, 60, 10, -61);
   const pools = [
@@ -289,11 +290,11 @@ function buildMap(): TownMap {
     metres(-66, -415, 10, 10, 0),
   ];
   const protectedAreas = [
-    { id: "rynek", box: rynek },
+    { id: "square", box: square },
     { id: "church-grounds", box: metres(0, 0, 60, 44, 22) },
     { id: "beach", box: beach },
     { id: "park", box: park },
-    { id: "termy-park", box: metres(-98, -414, 90, 70, 0) },
+    { id: "thermal-park", box: metres(-98, -414, 90, 70, 0) },
     ...landmarks.flatMap((l) => l.parts.map((box) => ({ id: l.id, box }))),
     { id: "castle-approach", box: castleApproach },
     ...crossings.map(({ id, deck }) => ({
@@ -310,7 +311,7 @@ function buildMap(): TownMap {
     landmarks,
     streets,
     sites,
-    rynek,
+    square,
     beach,
     park,
     pools,
@@ -320,8 +321,8 @@ function buildMap(): TownMap {
       castleApproach,
     ]),
     protectedAreas,
-    spawn: { x: rynek.x, z: rynek.z },
-    spawnHeading: Math.atan2(church.x - rynek.x, church.z - rynek.z),
+    spawn: { x: square.x, z: square.z },
+    spawnHeading: Math.atan2(church.x - square.x, church.z - square.z),
   };
 }
 

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint": "eslint .",
+    "lint": "node scripts/check-anonymity.mjs && eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage",
     "crap": "node scripts/crap-check.mjs",

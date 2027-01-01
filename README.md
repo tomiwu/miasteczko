@@ -1,7 +1,7 @@
 # Miasteczko
 
-Miasteczko is a planned 3D browser game for a child of about 7 years.
-The player makes a character and explores Uniejów.
+Miasteczko is a planned 3D browser game for children.
+The player makes a character and explores a small town.
 The game uses icons and short Polish text.
 
 ## Repository

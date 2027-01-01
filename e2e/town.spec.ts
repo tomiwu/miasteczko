@@ -51,7 +51,7 @@ async function countColor(page: Page, rgb: number[]): Promise<number> {
   }, rgb);
 }
 
-test("starts on Rynek and walks with the arrow keys and a click", async ({
+test("starts on the market square and walks with the arrow keys and a click", async ({
   page,
 }, testInfo) => {
   const problems = await openTown(page);

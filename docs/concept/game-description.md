@@ -1,21 +1,21 @@
 # Miasteczko - game description (concept, v0.1, 2027-01-01)
 
 ## One sentence
-A cute 3D browser game: the player makes her own anime-style girl and lives in a small, friendly town that looks like Uniejów.
+A cute 3D browser game: the player makes her own anime-style girl and lives in a small, friendly town.
 
 ## Player
-A girl of about 7 years. She reads a little Polish. The game uses icons first and very short Polish text.
+The game is for children. The player reads a little Polish. The game uses icons first and very short Polish text.
 
 ## Start
 1. Title screen "Miasteczko".
 2. Character creator: name, skin tone, hair style, hair color, eyes, start outfit. A big 3D preview turns around.
 3. She appears on the market square.
 
-## The town (stylized Uniejów)
+## The town
 Low houses surround the market square.
 The brick church stands northwest of the square.
 A separate white bell tower stands between the church and the square.
-The pedestrian bridge and the Łęczycka road bridge cross the Warta.
+The pedestrian bridge and the road bridge cross the river.
 On the other bank, a wooden bridge leads to the castle in the park.
 The thermal pools and water slides are southeast of the castle.
 Keep natural gaps along residential streets for building plots.

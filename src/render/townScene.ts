@@ -134,7 +134,7 @@ const LANDMARK_BUILDERS: Record<
     gable(body as Box, 6, 3.5, 0xe07a5f, group);
     tower(round as Box, 9, 0x4a4458, group);
   },
-  termy([body], group) {
+  thermal([body], group) {
     block(body as Box, 3, 0xa8dcea, group);
     const band = flat(body as Box, 0xffb37a, 3.1, 0.2);
     group.add(band);
@@ -213,7 +213,7 @@ function buildGround(map: TownMap): THREE.Group {
   group.add(flat(map.park, 0xb0dfa5, 0.01));
   group.add(buildRiver(map));
   group.add(flat(map.beach, 0xf7e3a8, 0.03));
-  group.add(flat(map.rynek, 0xf3dfc0, 0.03));
+  group.add(flat(map.square, 0xf3dfc0, 0.03));
   for (const street of map.streets) {
     group.add(flat(street.box, 0xf6ecd8, 0.03));
   }

@@ -9,8 +9,8 @@
 | Chibi         | An art style with a large head, large eyes and a small body.                                                       |
 | Low-poly      | A 3D model with few polygon faces.                                                                                 |
 | Toon shading  | A method that shows light and shade in bands. Another name is cel shading.                                         |
-| Town layout   | The positions of landmarks, paths and river crossings in Uniejów.                                                  |
-| Termy         | The thermal park across the Warta from the old town.                                                               |
+| Town layout   | The positions of landmarks, paths and river crossings in the town.                                                 |
+| Thermal park  | The park with thermal pools across the river from the old town.                                                    |
 | Door          | An entrance to a room. The character returns to the street at the same door.                                       |
 | Home          | The house the player chooses or builds after the MVP. She can decorate the room inside.                            |
 | Free house    | A town house that the player can choose as her home at no cost.                                                    |

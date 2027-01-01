@@ -91,7 +91,7 @@ function share(points: Point[], test: (p: Point) => boolean): number {
 }
 
 describe("town map and the layout PNG", () => {
-  it("follows both banks of the Warta", () => {
+  it("follows both banks of the river", () => {
     const points: Point[] = [];
     for (let z = TOWN.bounds.minZ + 2; z < TOWN.bounds.maxZ; z += 5) {
       const { west, east } = banksAt(TOWN.river, z);
@@ -110,8 +110,8 @@ describe("town map and the layout PNG", () => {
     expect(share(axis, (p) => isColor(p, BRIDGE))).toBeGreaterThan(0.85);
   });
 
-  // The PNG does not show Turecka.
-  it.each(TOWN.streets.filter((s) => s.id !== "turecka"))(
+  // The PNG does not show the west street.
+  it.each(TOWN.streets.filter((s) => s.id !== "west"))(
     "puts the $id street on its real line",
     ({ box }) => {
       const hits = steps(40).filter((u) =>
@@ -119,7 +119,7 @@ describe("town map and the layout PNG", () => {
           STREET.some((color) => isColor(p, color)),
         ),
       );
-      // Each street is straight on the map. Targowa has a small real curve.
+      // Each street is straight on the map. The north street has a small real curve.
       expect(hits.length / 40).toBeGreaterThan(0.8);
     },
   );
@@ -134,7 +134,7 @@ describe("town map and the layout PNG", () => {
   });
 
   it("puts the thermal hall on the real pool buildings", () => {
-    const hall = TOWN.landmarks.find((l) => l.id === "termy")!.parts[0]!;
+    const hall = TOWN.landmarks.find((l) => l.id === "thermal")!.parts[0]!;
     const points = pointsIn(hall, steps(13), steps(13));
     expect(share(points, (p) => isColor(p, BUILDING))).toBeGreaterThan(0.6);
   });

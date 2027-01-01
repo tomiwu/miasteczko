@@ -8,7 +8,7 @@ and the [glossary](../GLOSSARY.md).
 
 1. Open the title screen in desktop Chrome.
 2. Make a character in the 3D preview. Use an invented name.
-3. Start on the market square in Uniejów.
+3. Start on the market square in the town.
 4. Click a path or use the arrow keys. Walk through a door.
 5. Try an activity. Confirm a change or cancel the preview.
 6. Leave the building. Resume the walk outside the door.
@@ -64,7 +64,7 @@ The town uses one map for paths, solid objects, doors and home sites.
 Use `docs/concept/town-layout.md` when it is on `main`.
 The town image gives the art style only.
 Keep the church and its separate bell tower on the old town bank.
-Keep the castle and Termy across the Warta.
+Keep the castle and the thermal park across the river.
 
 During the MVP, reserve houses and plots without Home controls.
 Use natural gaps along residential streets for plots.
@@ -89,7 +89,7 @@ Show a save warning with an icon.
 `src/logic/townMap.ts` holds the one town map.
 It uses the coordinates in `docs/concept/town-layout.md`.
 One scale, `SCALE`, converts metres to world units.
-`src/logic/river.ts` holds the two banks of the Warta. They come from the PNG map.
+`src/logic/river.ts` holds the two banks of the river. They come from the PNG map.
 The streets, bridges and sites also follow the PNG map.
 A free house stands on a real building. A plot is in a real gap.
 The two bridge decks are the only ground over the river.
@@ -107,7 +107,7 @@ The play camera stays behind the character.
 
 Open `/miasteczko/?view=overhead` for the overhead test view.
 It marks houses and plots with two colors.
-It also marks the route from Rynek to each door.
+It also marks the route from the market square to each door.
 The play view never shows these marks.
 The Playwright test attaches a picture of this view.
 

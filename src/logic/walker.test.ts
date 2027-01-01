@@ -21,7 +21,7 @@ const DT = 1 / 30;
 const IDLE: Controls = { forward: 0, turn: 0 };
 const FORWARD: Controls = { forward: 1, turn: 0 };
 
-// A point next to the east bank, south of Turecka. Negative values are water.
+// A point next to the east bank, south of the pedestrian bridge. Negative values are water.
 function fromEastBank(offset: number): Point {
   const z = 130;
   return { x: banksAt(TOWN.river, z).east + offset, z };
@@ -51,7 +51,7 @@ function follow(walker: Walker, limit = 120): number {
 }
 
 describe("walker with the arrow keys", () => {
-  it("starts on Rynek and faces the church", () => {
+  it("starts on the market square and faces the church", () => {
     const walker = createWalker(terrain);
     expect(walker).toMatchObject({
       x: TOWN.spawn.x,
@@ -133,7 +133,7 @@ describe("walker with clicks", () => {
   });
 
   it("uses a bridge to reach the other bank", () => {
-    for (const id of ["castle", "termy"] as const) {
+    for (const id of ["castle", "thermal"] as const) {
       const walker = createWalker(terrain);
       const door = TOWN.landmarks.find((l) => l.id === id)!.door;
       expect(walkTo(router, walker, door)).toBe(true);
@@ -167,7 +167,7 @@ describe("walker with clicks", () => {
     }
   });
 
-  it("walks back across the river to Rynek", () => {
+  it("walks back across the river to the market square", () => {
     const door = TOWN.landmarks.find((l) => l.id === "castle")!.door;
     const walker: Walker = { ...createWalker(terrain), ...door };
     walkTo(router, walker, TOWN.spawn);

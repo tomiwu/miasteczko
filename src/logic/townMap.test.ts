@@ -77,18 +77,18 @@ const terrain = createTerrain(TOWN);
 describe("town map and the layout file", () => {
   const table = layoutTable();
   const places: [string, Box][] = [
-    ["Collegiate church", landmark("church").parts[0] as Box],
+    ["Brick church", landmark("church").parts[0] as Box],
     ["Church bell tower", landmark("tower").parts[0] as Box],
-    ["Rynek (market square)", TOWN.rynek],
+    ["Market square", TOWN.square],
     ["Town hall", landmark("townhall").parts[0] as Box],
     ["Castle", landmark("castle").parts[0] as Box],
     ["Castle round tower", landmark("castle").parts[1] as Box],
     ["Pedestrian bridge", TOWN.crossings[0]!.deck],
     ["Sandy beach", TOWN.beach],
-    ["Road bridge on Łęczycka", TOWN.crossings[1]!.deck],
+    ["Road bridge", TOWN.crossings[1]!.deck],
     [
       "Thermal park",
-      TOWN.protectedAreas.find((a) => a.id === "termy-park")!.box,
+      TOWN.protectedAreas.find((a) => a.id === "thermal-park")!.box,
     ],
   ];
 
@@ -103,24 +103,24 @@ describe("town map and the layout file", () => {
       metresOf(places.find((p) => p[0] === name)![1]);
     const near = (a: string, b: string, metres: number): void =>
       expect(distance(at(a), at(b))).toBeCloseTo(metres, -1);
-    near("Collegiate church", "Church bell tower", 40);
-    near("Collegiate church", "Rynek (market square)", 100);
-    near("Rynek (market square)", "Town hall", 160);
-    near("Collegiate church", "Castle", 270);
-    near("Collegiate church", "Pedestrian bridge", 230);
+    near("Brick church", "Church bell tower", 40);
+    near("Brick church", "Market square", 100);
+    near("Market square", "Town hall", 160);
+    near("Brick church", "Castle", 270);
+    near("Brick church", "Pedestrian bridge", 230);
     near("Castle", "Thermal park", 265);
-    near("Pedestrian bridge", "Road bridge on Łęczycka", 440);
+    near("Pedestrian bridge", "Road bridge", 440);
   });
 
-  it("puts the old town on the northeast bank and Termy across the river", () => {
+  it("puts the old town on the northeast bank and the thermal park across the river", () => {
     const side = (box: Box): number => bankSide(TOWN, box);
     expect(side(landmark("church").parts[0] as Box)).toBe(NORTHEAST);
     expect(side(landmark("tower").parts[0] as Box)).toBe(NORTHEAST);
-    expect(side(TOWN.rynek)).toBe(NORTHEAST);
+    expect(side(TOWN.square)).toBe(NORTHEAST);
     expect(side(landmark("townhall").parts[0] as Box)).toBe(NORTHEAST);
     for (const box of [
       ...landmark("castle").parts,
-      landmark("termy").parts[0] as Box,
+      landmark("thermal").parts[0] as Box,
       TOWN.beach,
       TOWN.park,
       ...TOWN.pools,
@@ -129,14 +129,14 @@ describe("town map and the layout file", () => {
     }
   });
 
-  it("puts the bell tower between the church and Rynek, apart from both", () => {
+  it("puts the bell tower between the church and the market square, apart from both", () => {
     const church = metresOf(landmark("church").parts[0] as Box);
-    const rynek = metresOf(TOWN.rynek);
+    const square = metresOf(TOWN.square);
     const tower = metresOf(landmark("tower").parts[0] as Box);
     const along =
-      ((tower.x - church.x) * (rynek.x - church.x) +
-        (tower.z - church.z) * (rynek.z - church.z)) /
-      distance(church, rynek) ** 2;
+      ((tower.x - church.x) * (square.x - church.x) +
+        (tower.z - church.z) * (square.z - church.z)) /
+      distance(church, square) ** 2;
     expect(along).toBeGreaterThan(0.2);
     expect(along).toBeLessThan(0.6);
     const [churchBody, towerBody] = [
@@ -144,9 +144,9 @@ describe("town map and the layout file", () => {
       landmark("tower").parts[0] as Box,
     ];
     expect(boxesOverlap(churchBody, towerBody, 2)).toBe(false);
-    expect(boxesOverlap(towerBody, TOWN.rynek)).toBe(false);
-    // Rynek has no building in the middle.
-    expect(terrain.canStand(TOWN.rynek)).toBe(true);
+    expect(boxesOverlap(towerBody, TOWN.square)).toBe(false);
+    // The market square has no building in the middle.
+    expect(terrain.canStand(TOWN.square)).toBe(true);
   });
 
   it("keeps landmarks out of the river and off each other", () => {
@@ -154,8 +154,8 @@ describe("town map and the layout file", () => {
     for (const box of all) {
       expect(touchesRiver(box, 1)).toBe(false);
     }
-    expect(boxesOverlap(landmark("church").parts[0]!, TOWN.rynek)).toBe(false);
-    expect(boxesOverlap(landmark("termy").parts[0]!, TOWN.pools[0]!)).toBe(
+    expect(boxesOverlap(landmark("church").parts[0]!, TOWN.square)).toBe(false);
+    expect(boxesOverlap(landmark("thermal").parts[0]!, TOWN.pools[0]!)).toBe(
       false,
     );
   });
@@ -183,8 +183,8 @@ describe("town map and the layout file", () => {
     expect(terrain.canStand(door)).toBe(true);
   });
 
-  it("starts on Rynek", () => {
-    expect(boxContains(TOWN.rynek, TOWN.spawn)).toBe(true);
+  it("starts on the market square", () => {
+    expect(boxContains(TOWN.square, TOWN.spawn)).toBe(true);
     expect(terrain.canStand(TOWN.spawn)).toBe(true);
   });
 });
@@ -199,11 +199,18 @@ describe("home sites", () => {
     expect(plots.length).toBeGreaterThanOrEqual(3);
     const ids = TOWN.sites.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toContain("house-targowa-1");
-    expect(ids).toContain("plot-bogumila-1");
+    expect(ids).toContain("house-north-1");
+    expect(ids).toContain("plot-south-1");
     for (const site of TOWN.sites) {
       expect(site.id.startsWith(`${site.type}-${site.street}-`)).toBe(true);
     }
+  });
+
+  it("gives streets, crossings and landmarks different IDs", () => {
+    const ids = [...TOWN.streets, ...TOWN.crossings, ...TOWN.landmarks].map(
+      (place) => place.id,
+    );
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("keeps each house solid and each plot empty", () => {
@@ -253,7 +260,7 @@ describe("home sites", () => {
     }
   });
 
-  it("gives a route from Rynek to each place, also with a house on each plot", () => {
+  it("gives a route from the market square to each place, also with a house on each plot", () => {
     const full = createRouter(createTerrain(withAllSitesBuilt(TOWN)));
     const places: [string, Point][] = [
       ...TOWN.landmarks.map((l): [string, Point] => [l.id, l.door]),
@@ -275,7 +282,7 @@ describe("home sites", () => {
     }
   });
 
-  it("gives a walking route from Rynek to each door", () => {
+  it("gives a walking route from the market square to each door", () => {
     for (const site of TOWN.sites) {
       const route = router.route(TOWN.spawn, site.door) as Point[];
       expect(route).not.toBeNull();
