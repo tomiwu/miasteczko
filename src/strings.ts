@@ -15,6 +15,13 @@ export const STRINGS = {
   townSceneLabel: "Miasteczko w 3D",
   townHint: "Kliknij, aby iść",
   townHintIcon: "☝",
+  shops: {
+    salon: { icon: "✂", kind: "Fryzjer", name: "Kokardka" },
+    clothes: { icon: "👕", kind: "Sklep z ubraniami", name: "Kolorowa Szafa" },
+  },
+  roomSceneLabel: "Wnętrze sklepu",
+  exit: "Wyjdź",
+  exitIcon: "🚪",
   chosen: "Wybrane",
   chosenIcon: "✓",
   nameGroup: "Imię",

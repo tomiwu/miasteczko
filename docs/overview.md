@@ -111,6 +111,19 @@ It also marks the route from the market square to each door.
 The play view never shows these marks.
 The Playwright test attaches a picture of this view.
 
+## Shop doors
+
+`src/logic/shops.ts` links the hair salon and the clothes shop to the door anchors of two free houses.
+Each door has a round sign with an icon. The town screen lists each icon with its invented name.
+The character enters when it stands within `TRIGGER_RADIUS` of the door anchor.
+A wall keeps the character farther away, so a wall cannot open a room.
+A click only sets a route. Only a walk into the door opens a room.
+
+The room opens once. The town ignores clicks and keys while it is open.
+The exit control puts the character on the same door anchor and clears the route.
+The door stays locked until the character leaves the trigger.
+The look of the character does not change. The room has no activity yet.
+
 ## Delivery
 
 Use one issue, one branch and one pull request per change.

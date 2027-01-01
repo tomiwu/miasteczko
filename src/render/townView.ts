@@ -3,6 +3,7 @@ import { applyLook, createCharacter } from "../character";
 import type { Look } from "../choices";
 import { boxContains, type Point } from "../logic/geometry";
 import { createRouter } from "../logic/path";
+import { buildShops, createDoorTracker, type ShopId } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
 import {
   TOWN,
@@ -44,6 +45,10 @@ export interface TownView {
   resize(width: number, height: number): void;
   // Puts the character on the square. New and restored visits both start here.
   toSquare(): void;
+  // True while a shop room is open. The town ignores input then.
+  roomOpen(): boolean;
+  // Closes the room. The character stands outside the same door.
+  leaveRoom(): void;
 }
 
 // Routes from the square to every site door. They show in the overhead view.
@@ -71,11 +76,13 @@ export function createTownView(
   width: number,
   height: number,
   map: TownMap = TOWN,
+  onEnter: (shop: ShopId) => void = () => undefined,
 ): TownView {
   const terrain = createTerrain(map);
   const router = createRouter(terrain);
   const walker = createWalker(terrain);
   const keys = new Set<string>();
+  const doors = createDoorTracker(buildShops(map));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xd6f0ff);
   scene.add(new THREE.AmbientLight(0xffffff, 1.1));
@@ -139,7 +146,7 @@ export function createTownView(
     walker,
     character,
     press(key, down): void {
-      if (down) {
+      if (down && !doors.open()) {
         keys.add(key);
       } else {
         keys.delete(key);
@@ -147,6 +154,9 @@ export function createTownView(
     },
     releaseKeys: () => keys.clear(),
     click(ndcX, ndcY): boolean {
+      if (doors.open()) {
+        return false;
+      }
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
       const hit = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
       return hit !== null && walkTo(router, walker, { x: hit.x, z: hit.z });
@@ -158,8 +168,18 @@ export function createTownView(
     },
     isOverhead: () => marks.visible,
     step(deltaSeconds): void {
+      if (doors.open()) {
+        return;
+      }
       stepWalker(terrain, walker, controlsFrom(keys), deltaSeconds);
       place();
+      const entered = doors.update(walker);
+      if (entered) {
+        // The room opens once. The walk stops with it.
+        keys.clear();
+        walker.route = [];
+        onEnter(entered);
+      }
     },
     resize(nextWidth, nextHeight): void {
       camera.aspect = Math.max(1, nextWidth) / Math.max(1, nextHeight);
@@ -168,6 +188,19 @@ export function createTownView(
     },
     toSquare(): void {
       Object.assign(walker, createWalker(terrain));
+      keys.clear();
+      doors.reset();
+      place();
+    },
+    roomOpen: () => doors.open() !== null,
+    leaveRoom(): void {
+      const shop = doors.close();
+      if (shop) {
+        walker.x = shop.exit.x;
+        walker.z = shop.exit.z;
+        walker.heading = shop.exitHeading;
+      }
+      walker.route = [];
       keys.clear();
       place();
     },
