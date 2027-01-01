@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { applyLook, createCharacter } from "../character";
 import type { Look } from "../choices";
-import { boxContains, type Point } from "../logic/geometry";
+import { boxContains, strip, type Point } from "../logic/geometry";
 import { createRouter } from "../logic/path";
 import { buildShops, createDoorTracker, type ShopId } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
@@ -23,10 +23,9 @@ import {
   buildTownScene,
   DECK_HEIGHT,
   hideBlockers,
-  strip,
 } from "./townScene";
 
-const FOV = 55;
+const FOV = 59;
 // The play camera stands behind the character and above it.
 export const CAMERA_BACK = 9;
 export const CAMERA_UP = 5.5;
@@ -97,12 +96,12 @@ export function createTownView(
   const keys = new Set<string>();
   const doors = createDoorTracker(buildShops(map));
   const scene = new THREE.Scene();
-  const haze = new THREE.Fog(0xbfeaff, 48, 163);
+  const haze = new THREE.Fog(0xbfeaff, 32, 88);
   scene.background = haze.color;
   scene.fog = haze;
-  scene.add(new THREE.AmbientLight(0xffffff, 1.1));
-  const sun = new THREE.DirectionalLight(0xfff4d6, 1.6);
-  sun.position.set(60, 120, 80);
+  scene.add(new THREE.HemisphereLight(0xfffaff, 0xe3d5ff, 1.25));
+  const sun = new THREE.DirectionalLight(0xfff4d6, 1.85);
+  sun.position.set(-60, 120, 80);
   scene.add(sun);
   const town = buildTownScene(map);
   scene.add(town);
@@ -122,7 +121,9 @@ export function createTownView(
   scene.add(shadow);
 
   // Cut off nearby trees and walls behind the player. Keep the ground in view.
-  const camera = new THREE.PerspectiveCamera(FOV, 1, 7.6, haze.far);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 5.2, haze.far);
+  const frustum = new THREE.Frustum();
+  const projection = new THREE.Matrix4();
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -143,8 +144,17 @@ export function createTownView(
       walker.z - fz * CAMERA_BACK,
     );
     camera.up.set(0, 1, 0);
-    camera.lookAt(walker.x + fx * LOOK_AHEAD, 3.1, walker.z + fz * LOOK_AHEAD);
-    hideBlockers(town, strip(walker, camera.position, SIGHT_HALF));
+    camera.lookAt(walker.x + fx * LOOK_AHEAD, 3.5, walker.z + fz * LOOK_AHEAD);
+    camera.updateMatrixWorld();
+    projection.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
+    hideBlockers(
+      town,
+      strip(walker, camera.position, SIGHT_HALF),
+      frustum.setFromProjectionMatrix(projection),
+    );
   };
   // The test view looks straight down. North is at the top of the screen.
   const placeOverhead = (): void => {

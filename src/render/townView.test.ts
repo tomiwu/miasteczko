@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
-import { distance, type Point } from "../logic/geometry";
+import { distance, sidePoint, type Point } from "../logic/geometry";
 import { clearLine } from "../logic/path";
 import { TRIGGER_RADIUS, buildShops } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
@@ -72,14 +72,17 @@ describe("town view play camera", () => {
 
   it("shows the player beside a tree", () => {
     const v = createTownView(1280, 720);
+    const crowns = v.scene.getObjectByName("trees")!
+      .children[0] as THREE.InstancedMesh;
+    expect(crowns.count).toBeGreaterThan(0);
+    expect(crowns.count).toBeLessThan(TOWN.trees.length / 2);
     const hidden = TOWN.trees.filter(
       (t) => !showsPlayer(v, { x: t.x, z: t.z + 1 }, t),
     );
     expect(hidden).toEqual([]);
-    // The overhead view puts each tree back above the ground.
+    // The overhead view shows all the trees.
     v.setOverhead(true);
-    const crowns = v.scene.getObjectByName("trees")!
-      .children[0] as THREE.InstancedMesh;
+    expect(crowns.count).toBe(crowns.instanceMatrix.count);
     const matrix = new THREE.Matrix4();
     for (let i = 0; i < crowns.count; i++) {
       crowns.getMatrixAt(i, matrix);
@@ -90,10 +93,14 @@ describe("town view play camera", () => {
   it("keeps the player and the tower cap in view beside the market trees", () => {
     const v = createTownView(1280, 720);
     v.camera.updateMatrixWorld();
-    expect(new THREE.Vector3(20.5, 16, 4.5).project(v.camera).y).toBeLessThan(
+    const tower = v.scene.getObjectByName("clock")!;
+    const top = new THREE.Box3().setFromObject(tower).max.y;
+    expect(tower.position.clone().setY(top).project(v.camera).y).toBeLessThan(
       1,
     );
-    expect(showsPlayer(v, { x: 31, z: 19 }, { x: 42, z: 33 })).toBe(true);
+    for (const bed of TOWN.gardens) {
+      expect(showsPlayer(v, sidePoint(bed, "S", 0.6), bed)).toBe(true);
+    }
   });
 
   it("puts the player on free ground in front of each landmark", () => {

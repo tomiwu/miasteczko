@@ -3,7 +3,7 @@ import { distance, type Point } from "./geometry";
 import { createRouter, deckEnds, type Router } from "./path";
 import { banksAt } from "./river";
 import { createTerrain, type Terrain } from "./terrain";
-import { TOWN, bankSide, inRiver, onBridge } from "./townMap";
+import { SCALE, TOWN, bankSide, inRiver, onBridge } from "./townMap";
 import {
   WALK_SPEED,
   angleDelta,
@@ -23,7 +23,7 @@ const FORWARD: Controls = { forward: 1, turn: 0 };
 
 // A point next to the east bank, south of the pedestrian bridge. Negative values are water.
 function fromEastBank(offset: number): Point {
-  const z = 130;
+  const z = 260 * SCALE;
   return { x: banksAt(TOWN.river, z).east + offset, z };
 }
 
@@ -155,19 +155,14 @@ describe("walker with clicks", () => {
 
   it("finds a route between the far corners of one bank", () => {
     // These long routes check many cells. A search limit must not stop them.
+    const point = (east: number, south: number) => ({
+      x: east * SCALE,
+      z: south * SCALE,
+    });
     const pairs: [Point, Point][] = [
-      [
-        { x: 167.1, z: -46.4 },
-        { x: 39.9, z: 322 },
-      ],
-      [
-        { x: 51.2, z: -78.4 },
-        { x: 173.9, z: 291 },
-      ],
-      [
-        { x: 175.8, z: -69.4 },
-        { x: 68.6, z: 314.2 },
-      ],
+      [point(334, -93), point(80, 644)],
+      [point(102, -157), point(348, 582)],
+      [point(352, -139), point(137, 628)],
     ];
     for (const [from, to] of pairs) {
       // Count the ground checks. Too many checks stop the game after a click.
@@ -204,13 +199,13 @@ describe("walker with clicks", () => {
 
   it("walks to the bank when the click is on the water", () => {
     const walker = createWalker(terrain);
-    const water = fromEastBank(-10);
+    const water = fromEastBank(-20 * SCALE);
     expect(walkTo(router, walker, water)).toBe(true);
     const end = walker.route[walker.route.length - 1] as Point;
     expect(terrain.canStand(end)).toBe(true);
     expect(inRiver(TOWN, end)).toBe(false);
     follow(walker);
-    expect(distance(walker, water)).toBeLessThan(11.5);
+    expect(distance(walker, water)).toBeLessThan(20 * SCALE + 1.5);
     expect(inRiver(TOWN, walker)).toBe(false);
   });
 

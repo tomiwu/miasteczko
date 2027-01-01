@@ -1,4 +1,4 @@
-// A point on the ground. X is east. Z is south. One unit is 2 m of real town.
+// A point on the ground. X is east. Z is south.
 export interface Point {
   readonly x: number;
   readonly z: number;
@@ -16,6 +16,16 @@ export interface Box {
 
 export function distance(from: Point, to: Point): number {
   return Math.hypot(to.x - from.x, to.z - from.z);
+}
+
+export function strip(from: Point, to: Point, hv: number): Box {
+  return {
+    x: (from.x + to.x) / 2,
+    z: (from.z + to.z) / 2,
+    hu: distance(from, to) / 2,
+    hv,
+    a: Math.atan2(to.z - from.z, to.x - from.x),
+  };
 }
 
 // Returns the point in box coordinates. u runs along the box. v runs across.

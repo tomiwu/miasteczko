@@ -4,6 +4,7 @@ import {
   boxContains,
   boxesOverlap,
   distance,
+  sidePoint,
   type Box,
   type Point,
 } from "./geometry";
@@ -12,6 +13,7 @@ import { banksAt } from "./river";
 import { createTerrain } from "./terrain";
 import { createWalker, stepWalker } from "./walker";
 import {
+  DOOR_GAP,
   SCALE,
   TOWN,
   bankSide,
@@ -218,6 +220,28 @@ describe("town map and the layout file", () => {
   it("starts on the market square", () => {
     expect(boxContains(TOWN.square, TOWN.spawn)).toBe(true);
     expect(terrain.canStand(TOWN.spawn)).toBe(true);
+  });
+
+  it("keeps the town compact and lines both banks with trees", () => {
+    expect(distance(TOWN.square, landmark("castle").door)).toBeLessThan(100);
+    expect(TOWN.market.length).toBeGreaterThan(60);
+    for (const side of [NORTHEAST, SOUTHWEST]) {
+      const near = TOWN.trees.filter((t) => {
+        const bank = banksAt(TOWN.river, t.z);
+        const edge = side === NORTHEAST ? bank.east : bank.west;
+        return bankSide(TOWN, t) === side && Math.abs(t.x - edge) < 9;
+      });
+      expect(near.length).toBeGreaterThan(25);
+    }
+  });
+
+  it("keeps a route to each new front door on the old town bank", () => {
+    const router = createRouter(createTerrain(withAllSitesBuilt(TOWN)));
+    for (const b of TOWN.market) {
+      expect(bankSide(TOWN, b)).toBe(NORTHEAST);
+      const door = sidePoint(b, "S", DOOR_GAP);
+      expect(router.route(TOWN.spawn, door)?.at(-1)).toEqual(door);
+    }
   });
 });
 
