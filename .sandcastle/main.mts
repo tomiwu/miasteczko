@@ -230,20 +230,29 @@ async function runAgentPhase(
       (forceModel && !forceModel.startsWith("claude-sonnet"));
     updateStatus(phaseName, issueNum, `running ${phaseName} with ${model}`);
 
-    const cmd = useCursor
-      ? `/home/agent/.local/bin/agent --print --force --model ${model} --output-format text`
-      : `claude -p --dangerously-skip-permissions --model ${model}`;
+    const agent = useCursor
+      ? sandcastle.cursor(model)
+      : sandcastle.claudeCode(model, { effort: "high" });
 
-    const result = await sandbox.exec(cmd, {
-      stdin: prompt,
-      timeoutMs: 1_800_000,
-    });
-    const output = redactSecrets(
-      `${result.stdout ?? ""}\n${result.stderr ?? ""}`,
-      KNOWN_SECRETS,
-    );
+    let output = "";
+    let failed = false;
+    try {
+      const result = await sandbox.run({
+        agent,
+        prompt,
+        maxIterations: 1,
+        idleTimeoutSeconds: 1800,
+      });
+      output = `commits=${result.commits.length}`;
+    } catch (error) {
+      failed = true;
+      output = redactSecrets(
+        error instanceof Error ? (error.stack ?? error.message) : String(error),
+        KNOWN_SECRETS,
+      );
+    }
 
-    if (result.exitCode === 0) return output;
+    if (!failed) return output;
 
     if (STALL.test(output)) {
       if (CLAUDE_LIMIT.test(output) && isClaudeLabel(label)) {
@@ -330,9 +339,16 @@ async function main(): Promise<void> {
       existingPr?.headRefName ??
       `sandcastle/issue-${nextIssue.number}-${Date.now()}`;
 
+    execFileSync("git", ["fetch", "origin", "main"], { stdio: "ignore" });
     const sandbox = await sandcastle.createSandbox({
-      provider: podman({ image: IMAGE, userns: "keep-id" }),
-      worktree: { branch },
+      branch,
+      baseBranch: "origin/main",
+      sandbox: podman({ imageName: IMAGE, userns: "keep-id" }),
+      hooks: {
+        sandbox: {
+          onSandboxReady: [{ command: "npm ci --no-audit --no-fund" }],
+        },
+      },
     });
 
     try {
@@ -385,8 +401,33 @@ async function main(): Promise<void> {
         }
       }
 
-      await sandbox.exec(`git push -u origin ${branch}`);
-      const headSha = (await sandbox.exec("git rev-parse HEAD")).stdout.trim();
+      const dirty = execFileSync(
+        "git",
+        ["-C", sandbox.worktreePath, "status", "--porcelain"],
+        {
+          encoding: "utf8",
+        },
+      ).trim();
+      if (dirty) {
+        execFileSync("git", ["-C", sandbox.worktreePath, "add", "-A"]);
+        execFileSync("git", [
+          "-C",
+          sandbox.worktreePath,
+          "commit",
+          "-m",
+          `Save remaining work for #${nextIssue.number}`,
+        ]);
+      }
+      execFileSync("git", ["push", "-u", "origin", branch], {
+        stdio: "inherit",
+      });
+      const headSha = execFileSync(
+        "git",
+        ["-C", sandbox.worktreePath, "rev-parse", "HEAD"],
+        {
+          encoding: "utf8",
+        },
+      ).trim();
 
       let prNumber = existingPr?.number;
       if (!prNumber) {
@@ -461,7 +502,7 @@ async function main(): Promise<void> {
         );
       }
     } finally {
-      await sandbox.destroy?.();
+      await sandbox.close();
     }
   }
 }
