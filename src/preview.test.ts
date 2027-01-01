@@ -31,6 +31,17 @@ function largestScreenOffset(
 }
 
 describe("createPreview", () => {
+  it("shows a new look at once and keeps the turn angle", () => {
+    const preview = createPreview(1280, 720);
+    preview.turnBy(2);
+    settle(preview);
+    preview.setLook({ name: "star", skin: "deep", eyes: "happy" });
+    expect(preview.yawDegrees()).toBe(90);
+    const eyes = preview.character.getObjectByName("eyes");
+    expect(eyes?.userData["style"]).toBe("happy");
+    expect(preview.scene.getObjectByName("character")).toBe(preview.character);
+  });
+
   it("contains the character and lights", () => {
     const preview = createPreview(1280, 720);
     expect(preview.scene.getObjectByName("character")).toBe(preview.character);

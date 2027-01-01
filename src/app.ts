@@ -1,9 +1,23 @@
+import {
+  EYES,
+  NAMES,
+  SKIN_TONES,
+  pick,
+  type Category,
+  type NonEmpty,
+  type Look,
+  type Option,
+} from "./choices";
 import { STRINGS } from "./strings";
 
 export type ScreenName = "title" | "creator";
 
 export interface AppActions {
   turnBy(steps: number): void;
+  // Returns the current draft look.
+  look(): Look;
+  // Applies one choice to the draft. Returns the draft look after the change.
+  choose(category: Category, id: string): Look;
 }
 
 export interface AppHandle {
@@ -63,10 +77,136 @@ function buildTitleScreen(onStart: () => void): HTMLElement {
   return screen;
 }
 
+interface GroupSpec {
+  category: Category;
+  label: string;
+  icon: string;
+  options: NonEmpty<Option>;
+  showText: boolean;
+}
+
+const GROUPS: readonly GroupSpec[] = [
+  {
+    category: "name",
+    label: STRINGS.nameGroup,
+    icon: STRINGS.nameGroupIcon,
+    options: NAMES,
+    showText: true,
+  },
+  {
+    category: "skin",
+    label: STRINGS.skinGroup,
+    icon: STRINGS.skinGroupIcon,
+    options: SKIN_TONES,
+    showText: false,
+  },
+  {
+    category: "eyes",
+    label: STRINGS.eyesGroup,
+    icon: STRINGS.eyesGroupIcon,
+    options: EYES,
+    showText: false,
+  },
+];
+
+function cssColor(color: number): string {
+  return `#${color.toString(16).padStart(6, "0")}`;
+}
+
+// One choice button. The check mark shows the choice without color.
+function choiceButton(
+  spec: GroupSpec,
+  option: Option,
+  onClick: () => void,
+): HTMLButtonElement {
+  const button = element(
+    "button",
+    `choice choice-${spec.category}`,
+    `choice-${spec.category}-${option.id}`,
+  );
+  button.type = "button";
+  button.dataset["option"] = option.id;
+  button.setAttribute("aria-label", option.label);
+  const face = element("span", "choice-face");
+  face.setAttribute("aria-hidden", "true");
+  face.textContent = option.icon;
+  if (option.color !== undefined) {
+    face.style.background = cssColor(option.color);
+  }
+  button.append(face);
+  if (spec.showText) {
+    const text = element("span", "label");
+    text.textContent = option.label;
+    button.append(text);
+  }
+  const mark = element("span", "mark");
+  mark.textContent = STRINGS.chosenIcon;
+  mark.setAttribute("aria-hidden", "true");
+  button.append(mark);
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function markChosen(button: HTMLButtonElement, chosen: boolean): void {
+  button.setAttribute("aria-pressed", String(chosen));
+  button.classList.toggle("chosen", chosen);
+  (button.querySelector(".mark") as HTMLElement).hidden = !chosen;
+}
+
+// Builds one group of choices. refresh() marks the chosen option.
+function buildChoiceGroup(
+  spec: GroupSpec,
+  onChoose: (id: string) => void,
+): { node: HTMLElement; refresh: (id: string) => void } {
+  const node = element("div", `choice-group group-${spec.category}`);
+  node.setAttribute("role", "group");
+  node.setAttribute("aria-label", spec.label);
+  const icon = element("span", "group-icon");
+  icon.textContent = spec.icon;
+  icon.setAttribute("aria-hidden", "true");
+  const row = element("div", "choice-row");
+  const buttons = spec.options.map((option) =>
+    choiceButton(spec, option, () => onChoose(option.id)),
+  );
+  row.append(...buttons);
+  node.append(icon, row);
+  return {
+    node,
+    refresh(id: string): void {
+      const chosen = pick(spec.options, id).id;
+      for (const button of buttons) {
+        markChosen(button, button.dataset["option"] === chosen);
+      }
+    },
+  };
+}
+
+// Builds the choice panel. The returned function shows a look.
+function buildChoicePanel(actions: AppActions): {
+  node: HTMLElement;
+  show: (look: Look) => void;
+} {
+  const node = element("div", "choice-panel", "choice-panel");
+  const refreshers = new Map<Category, (id: string) => void>();
+  const show = (look: Look): void => {
+    for (const [category, refresh] of refreshers) {
+      refresh(look[category]);
+    }
+  };
+  for (const spec of GROUPS) {
+    const group = buildChoiceGroup(spec, (id) =>
+      show(actions.choose(spec.category, id)),
+    );
+    refreshers.set(spec.category, group.refresh);
+    node.append(group.node);
+  }
+  return { node, show };
+}
+
 function buildCreatorScreen(
   actions: AppActions,
   onBack: () => void,
-): HTMLElement {
+): { screen: HTMLElement; panel: { show: (look: Look) => void } } {
   const screen = element("section", "screen screen-creator", "creator-screen");
   const heading = element("h2", "creator-title", "creator-title");
   heading.textContent = STRINGS.creatorTitle;
@@ -86,15 +226,18 @@ function buildCreatorScreen(
     onBack,
   );
   back.classList.add("control-back");
-  screen.append(heading, bar, back);
-  return screen;
+  const panel = buildChoicePanel(actions);
+  screen.append(heading, panel.node, bar, back);
+  return { screen, panel };
 }
 
 // Builds the title screen and the creator screen inside root.
 export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   let current: ScreenName = "title";
   const title = buildTitleScreen(() => handle.show("creator"));
-  const creator = buildCreatorScreen(actions, () => handle.show("title"));
+  const { screen: creator, panel } = buildCreatorScreen(actions, () =>
+    handle.show("title"),
+  );
   const handle: AppHandle = {
     current: () => current,
     show(screen: ScreenName): void {
@@ -104,6 +247,7 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
     },
   };
   root.append(title, creator);
+  panel.show(actions.look());
   handle.show("title");
 
   document.addEventListener("keydown", (event) => {

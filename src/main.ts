@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mountApp } from "./app";
+import { createDraft } from "./draft";
 import { createPreview } from "./preview";
 import { STRINGS } from "./strings";
 import "./style.css";
@@ -21,7 +22,17 @@ if (root && viewport) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(...sizeOf());
   viewport.appendChild(renderer.domElement);
-  mountApp(root, preview);
+  // The draft is a preview. Nothing is confirmed or saved yet.
+  const draft = createDraft();
+  mountApp(root, {
+    turnBy: (steps) => preview.turnBy(steps),
+    look: () => draft.look(),
+    choose(category, id) {
+      draft.choose(category, id);
+      preview.setLook(draft.look());
+      return draft.look();
+    },
+  });
 
   window.addEventListener("resize", () => {
     preview.resize(...sizeOf());
