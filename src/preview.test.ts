@@ -8,6 +8,28 @@ function settle(preview: ReturnType<typeof createPreview>): void {
   }
 }
 
+// A value below 1 means that each character vertex is inside the view.
+function largestScreenOffset(
+  preview: ReturnType<typeof createPreview>,
+): number {
+  preview.scene.updateMatrixWorld(true);
+  preview.camera.updateMatrixWorld(true);
+  const point = new THREE.Vector3();
+  let largest = 0;
+  preview.character.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) {
+      return;
+    }
+    const positions = node.geometry.getAttribute("position");
+    for (let i = 0; i < positions.count; i += 1) {
+      point.fromBufferAttribute(positions, i);
+      point.applyMatrix4(node.matrixWorld).project(preview.camera);
+      largest = Math.max(largest, Math.abs(point.x), Math.abs(point.y));
+    }
+  });
+  return largest;
+}
+
 describe("createPreview", () => {
   it("contains the character and lights", () => {
     const preview = createPreview(1280, 720);
@@ -48,22 +70,17 @@ describe("createPreview", () => {
     expect(yaw).toBeLessThan(180);
   });
 
-  it("keeps the character in view for wide and narrow windows", () => {
-    for (const [w, h] of [
-      [1280, 720],
-      [600, 900],
-      [0, 0],
-    ] as const) {
-      const preview = createPreview(w, h);
-      preview.camera.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(preview.character);
-      const corners = [box.min, box.max].map((p) =>
-        p.clone().project(preview.camera),
-      );
-      for (const c of corners) {
-        expect(Math.abs(c.x)).toBeLessThan(1);
-        expect(Math.abs(c.y)).toBeLessThan(1);
-      }
+  it.each([
+    [1280, 720],
+    [600, 900],
+    [400, 800],
+    [0, 0],
+  ])("keeps the character in view at each turn step (%i x %i)", (w, h) => {
+    const preview = createPreview(w, h);
+    for (let turn = 0; turn < 8; turn += 1) {
+      expect(largestScreenOffset(preview)).toBeLessThan(1);
+      preview.turnBy(1);
+      settle(preview);
     }
   });
 

@@ -107,7 +107,8 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   handle.show("title");
 
   document.addEventListener("keydown", (event) => {
-    if (current !== "creator") {
+    // Ignore key repeat. A held key must not queue many turns.
+    if (current !== "creator" || event.repeat) {
       return;
     }
     if (event.key === "ArrowLeft") {

@@ -6,16 +6,17 @@ function click(id: string): void {
   document.getElementById(id)?.click();
 }
 
-function press(key: string): void {
-  document.dispatchEvent(new KeyboardEvent("keydown", { key }));
+function press(key: string, repeat = false): void {
+  document.dispatchEvent(new KeyboardEvent("keydown", { key, repeat }));
 }
 
 describe("mountApp", () => {
-  const turnBy = vi.fn();
+  let turnBy = vi.fn();
   let root: HTMLElement;
 
   beforeEach(() => {
-    turnBy.mockClear();
+    // Apps from earlier tests still listen to the document. Use a new mock.
+    turnBy = vi.fn();
     document.body.innerHTML = '<main id="app"></main>';
     root = document.getElementById("app") as HTMLElement;
   });
@@ -70,5 +71,14 @@ describe("mountApp", () => {
     press("ArrowRight");
     press("ArrowUp");
     expect(turnBy.mock.calls).toEqual([[-1], [1]]);
+  });
+
+  it("turns one step only while the player holds an arrow key", () => {
+    const app = mountApp(root, { turnBy });
+    app.show("creator");
+    press("ArrowRight");
+    press("ArrowRight", true);
+    press("ArrowRight", true);
+    expect(turnBy.mock.calls).toEqual([[1]]);
   });
 });
