@@ -111,6 +111,14 @@ It also marks the route from the market square to each door.
 The play view never shows these marks.
 The Playwright test attaches a picture of this view.
 
+Open `/miasteczko/?view=castle` for the player view at the castle.
+Use `church`, `tower`, `townhall` or `thermal` for the other landmarks.
+The Playwright test attaches a picture of each player view.
+
+The camera stands behind the player. A building or a tree can be between them.
+The play view hides that building or tree, so the player stays visible.
+The overhead view shows all buildings and trees.
+
 ### Town scene check, 1 January 2027
 
 The local release ran in Chrome 156.0.8078.47 at 1280 × 720 CSS pixels.

@@ -1,8 +1,14 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { boxContains } from "../logic/geometry";
 import { createRouter } from "../logic/path";
 import { createTerrain } from "../logic/terrain";
-import { solidBoxes, TOWN, withAllSitesBuilt } from "../logic/townMap";
+import {
+  CHARACTER_RADIUS,
+  solidBoxes,
+  TOWN,
+  withAllSitesBuilt,
+} from "../logic/townMap";
 import {
   MARK_HOUSE,
   MARK_PLOT,
@@ -112,6 +118,24 @@ describe("town scene", () => {
           if (type === "plot") expect(height(x, z), id).toBeLessThan(0.1);
           else expect(height(x, z), id).toBeGreaterThan(3);
         }
+      }
+    }
+  });
+
+  it("keeps the low part of each model inside its solid area", () => {
+    // The player stops one radius from a solid. A model must not go past that.
+    const solids = [...solidBoxes(TOWN), TOWN.castleApproach];
+    const v = new THREE.Vector3();
+    const models = meshes(scene).filter(
+      (m) => m.name && m.name !== "door" && !(m instanceof THREE.InstancedMesh),
+    );
+    expect(models.length).toBeGreaterThan(20);
+    for (const m of models) {
+      const p = m.geometry.getAttribute("position");
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+        const inside = solids.some((s) => boxContains(s, v, CHARACTER_RADIUS));
+        expect(v.y > 2 || inside, m.name).toBe(true);
       }
     }
   });

@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
-import { distance } from "../logic/geometry";
+import { distance, type Point } from "../logic/geometry";
+import { clearLine } from "../logic/path";
 import { TRIGGER_RADIUS, buildShops } from "../logic/shops";
+import { createTerrain } from "../logic/terrain";
 import { TOWN, bankSide } from "../logic/townMap";
 import { DECK_HEIGHT, MARK_HOUSE } from "./townScene";
 import {
@@ -32,28 +34,88 @@ function markMeshes(view: TownView): THREE.Mesh[] {
   return found;
 }
 
+// Put the player at a point with its back to another point. Look for its head.
+function showsPlayer(v: TownView, at: Point, behind: Point): boolean {
+  const heading = Math.atan2(at.x - behind.x, at.z - behind.z);
+  Object.assign(v.walker, { x: at.x, z: at.z, heading });
+  v.step(0);
+  v.leaveRoom();
+  v.scene.updateMatrixWorld();
+  v.camera.updateMatrixWorld();
+  const head = new THREE.Vector3(at.x, 1.7, at.z).project(v.camera);
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(head.x, head.y), v.camera);
+  const hit = ray
+    .intersectObject(v.scene)
+    .find(
+      (h) => visible(h.object) && h.point.clone().project(v.camera).z >= -1,
+    );
+  return v.character.getObjectById(hit?.object.id ?? -1) !== undefined;
+}
+
 const view = createTownView(1280, 720);
 
 describe("town view play camera", () => {
+  it.each([
+    ...TOWN.landmarks.map((l) => ({ ...l, box: l.parts[0]! })),
+    ...TOWN.sites
+      .filter((s) => s.type === "house")
+      .map((s) => ({ ...s, box: s.boundary })),
+  ])("shows the player in front of the door of $id", ({ box, door }) => {
+    const v = createTownView(1280, 720);
+    expect(showsPlayer(v, door, box)).toBe(true);
+    // The overhead view always shows each building.
+    v.setOverhead(true);
+    expect(v.scene.getObjectByName("castle")!.parent!.visible).toBe(true);
+    expect(v.scene.getObjectByName("church")!.parent!.visible).toBe(true);
+  });
+
+  it("shows the player beside a tree", () => {
+    const v = createTownView(1280, 720);
+    const hidden = TOWN.trees.filter(
+      (t) => !showsPlayer(v, { x: t.x, z: t.z + 1 }, t),
+    );
+    expect(hidden).toEqual([]);
+    // The overhead view puts each tree back above the ground.
+    v.setOverhead(true);
+    const crowns = v.scene.getObjectByName("trees")!
+      .children[0] as THREE.InstancedMesh;
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < crowns.count; i++) {
+      crowns.getMatrixAt(i, matrix);
+      expect(matrix.elements[13]).toBeGreaterThan(3);
+    }
+  });
+
   it("keeps the player and the tower cap in view beside the market trees", () => {
     const v = createTownView(1280, 720);
     v.camera.updateMatrixWorld();
     expect(new THREE.Vector3(20.5, 16, 4.5).project(v.camera).y).toBeLessThan(
       1,
     );
-    Object.assign(v.walker, { x: 31, z: 19, heading: Math.atan2(-11, -14) });
-    v.step(0);
-    v.scene.updateMatrixWorld();
-    v.camera.updateMatrixWorld();
-    const head = new THREE.Vector3(31, 1.7, 19).project(v.camera);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(head.x, head.y), v.camera);
-    const hit = ray
-      .intersectObject(v.scene)
-      .find(
-        (h) => visible(h.object) && h.point.clone().project(v.camera).z >= -1,
+    expect(showsPlayer(v, { x: 31, z: 19 }, { x: 42, z: 33 })).toBe(true);
+  });
+
+  it("puts the player on free ground in front of each landmark", () => {
+    const v = createTownView(1280, 720);
+    const terrain = createTerrain(TOWN);
+    for (const { id, door, parts } of TOWN.landmarks) {
+      v.visit(id);
+      expect(distance(v.walker, door), id).toBeCloseTo(9);
+      expect(terrain.canStand(v.walker), id).toBe(true);
+      expect(clearLine(terrain, v.walker, door), id).toBe(true);
+      const ahead = {
+        x: v.walker.x + Math.sin(v.walker.heading),
+        z: v.walker.z + Math.cos(v.walker.heading),
+      };
+      expect(distance(ahead, parts[0]!)).toBeLessThan(
+        distance(v.walker, parts[0]!),
       );
-    expect(v.character.getObjectById(hit!.object.id)).toBeDefined();
+    }
+    v.toSquare();
+    v.visit("unknown");
+    v.visit(null);
+    expect(distance(v.walker, TOWN.spawn)).toBe(0);
   });
 
   it("starts on the market square with the character in the scene", () => {

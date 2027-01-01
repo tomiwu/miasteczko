@@ -202,6 +202,19 @@ describe("town map and the layout file", () => {
     }
   });
 
+  it("keeps houses, gardens and trees off the streets, bridges and landmarks", () => {
+    const open = [
+      ...TOWN.streets.map((s) => s.box),
+      ...TOWN.crossings.map((c) => c.deck),
+      ...TOWN.landmarks.flatMap((l) => l.parts),
+      TOWN.castleApproach,
+    ];
+    for (const box of [...TOWN.market, ...TOWN.gardens, ...TOWN.trees]) {
+      expect(touchesRiver(box, 0)).toBe(false);
+      for (const area of open) expect(boxesOverlap(box, area)).toBe(false);
+    }
+  });
+
   it("starts on the market square", () => {
     expect(boxContains(TOWN.square, TOWN.spawn)).toBe(true);
     expect(terrain.canStand(TOWN.spawn)).toBe(true);

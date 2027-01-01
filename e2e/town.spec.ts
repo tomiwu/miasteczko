@@ -112,6 +112,27 @@ test("starts on the market square and walks with the arrow keys and a click", as
   expect(problems).toEqual([]);
 });
 
+for (const { id } of TOWN.landmarks) {
+  test(`captures the player view at the landmark ${id}`, async ({
+    page,
+  }, testInfo) => {
+    const problems = await openTown(page, `?view=${id}`);
+    // Wait for two frames. The town must be drawn before the picture.
+    expect(await countColor(page, HOUSE_MARK)).toBe(0);
+    await expect(page.locator("#viewport")).not.toHaveAttribute(
+      "data-pos",
+      `${TOWN.spawn.x.toFixed(1)},${TOWN.spawn.z.toFixed(1)}`,
+    );
+    await testInfo.attach(`landmark-${id}`, {
+      body: await page.screenshot({
+        path: testInfo.outputPath(`landmark-${id}.png`),
+      }),
+      contentType: "image/png",
+    });
+    expect(problems).toEqual([]);
+  });
+}
+
 test("shows the two site types and their routes in the overhead view only", async ({
   page,
 }, testInfo) => {

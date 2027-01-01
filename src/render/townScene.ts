@@ -1,5 +1,10 @@
 import * as THREE from "three";
-import { sidePoint, type Box, type Point } from "../logic/geometry";
+import {
+  boxesOverlap,
+  sidePoint,
+  type Box,
+  type Point,
+} from "../logic/geometry";
 import { buildShops, type ShopId } from "../logic/shops";
 import { DOOR_GAP, inRiver, type TownMap } from "../logic/townMap";
 import { house, landmarks, model } from "./models";
@@ -129,16 +134,20 @@ function buildShopSigns(map: TownMap, group: THREE.Group): void {
     SIGN_PICTURES[shop.id](sign);
     sign.position.set(shop.exit.x, SIGN_HEIGHT, shop.exit.z);
     sign.rotation.y = Math.atan2(out.x, out.z);
-    group.add(sign);
+    group.getObjectByName(shop.site.id)!.parent!.add(sign);
   }
 }
 
 // Trees are cones on trunks. Instancing keeps the number of draw calls small.
+// The crown is wider than the solid trunk. The player can stand below it.
+const CROWN = 2.3;
+const treeHeight = (i: number): number => 1 + (i % 5) * 0.13;
+
 function buildTrees(points: readonly Point[]): THREE.Group {
   const group = new THREE.Group();
   const kinds: [THREE.BufferGeometry, THREE.Material, number, number][] = [
-    [new THREE.ConeGeometry(2.3, 5, 7), new THREE.MeshToonMaterial(), 3.6, 1],
-    [new THREE.ConeGeometry(2.3, 5, 7), OUTLINE, 3.6, 1.04],
+    [new THREE.ConeGeometry(CROWN, 5, 7), new THREE.MeshToonMaterial(), 3.6, 1],
+    [new THREE.ConeGeometry(CROWN, 5, 7), OUTLINE, 3.6, 1.04],
     [
       new THREE.CylinderGeometry(0.3, 0.4, 1.6, 5),
       new THREE.MeshToonMaterial({ color: 0xb98b63 }),
@@ -148,8 +157,9 @@ function buildTrees(points: readonly Point[]): THREE.Group {
   ];
   for (const [geometry, material, y, scale] of kinds) {
     const mesh = new THREE.InstancedMesh(geometry, material, points.length);
+    mesh.userData["y"] = y;
     points.forEach((p, i) => {
-      const h = 1 + (i % 5) * 0.13;
+      const h = treeHeight(i);
       const matrix = new THREE.Matrix4().makeScale(scale, scale * h, scale);
       mesh.setMatrixAt(i, matrix.setPosition(p.x, y * h, p.z));
       if (scale === 1 && y > 1) {
@@ -162,6 +172,27 @@ function buildTrees(points: readonly Point[]): THREE.Group {
     group.add(mesh);
   }
   return group;
+}
+
+// Move each tree on the line below the ground. Put the other trees back.
+function hideTrees(
+  trees: THREE.Object3D,
+  points: readonly Point[],
+  line?: Box,
+): void {
+  const hidden = points.map(
+    ({ x, z }) =>
+      line !== undefined &&
+      boxesOverlap({ x, z, hu: CROWN, hv: CROWN, a: 0 }, line),
+  );
+  for (const mesh of trees.children as THREE.InstancedMesh[]) {
+    const y = mesh.userData["y"] as number;
+    hidden.forEach((hide, i) => {
+      // Item 13 of a matrix is the height.
+      mesh.instanceMatrix.array[i * 16 + 13] = hide ? -50 : y * treeHeight(i);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  }
 }
 
 // Decor trees stand outside the walkable area. They close the edge of the town.
@@ -247,31 +278,60 @@ function buildCrossings(map: TownMap, group: THREE.Group): void {
   group.add(model(map.castleApproach, "bridge"));
 }
 
+// Keep a building, its door and its sign in one group. The view can hide it.
+function building(
+  solids: readonly Box[],
+  door: Point,
+  parent: THREE.Group,
+  ...models: THREE.Mesh[]
+): void {
+  const group = new THREE.Group();
+  group.userData["solids"] = solids;
+  group.add(...models);
+  buildDoor(solids[0]!, door, group);
+  parent.add(group);
+}
+
+// Hide each building and tree on the line from the player to the camera.
+// Without a line, show them all.
+export function hideBlockers(town: THREE.Group, line?: Box): void {
+  const trees = town.getObjectByName("trees")!;
+  hideTrees(trees, trees.userData["points"] as readonly Point[], line);
+  for (const child of town.children) {
+    const solids = (child.userData["solids"] ?? []) as readonly Box[];
+    child.visible = !line || !solids.some((box) => boxesOverlap(box, line));
+  }
+}
+
 export function buildTownScene(map: TownMap): THREE.Group {
   const group = new THREE.Group();
   group.add(buildGround(map));
   buildCrossings(map, group);
   for (const landmark of map.landmarks) {
-    landmarks[landmark.id].forEach((name, i) =>
-      group.add(model(landmark.parts[i]!, name)),
+    const models = landmarks[landmark.id].map((name, i) =>
+      model(landmark.parts[i]!, name),
     );
-    buildDoor(landmark.parts[0]!, landmark.door, group);
+    building(landmark.parts, landmark.door, group, ...models);
   }
   map.sites
     .filter((site) => site.type === "house")
     .forEach((site, i) => {
-      group.add(house(site.boundary, i, site.id));
-      buildDoor(site.boundary, site.door, group);
+      const b = site.boundary;
+      building([b], site.door, group, house(b, i, site.id));
     });
   buildShopSigns(map, group);
   map.market.forEach((b, i) => {
-    group.add(house(b, i, "market"));
-    buildDoor(b, sidePoint(b, "S", DOOR_GAP), group);
+    const door = sidePoint(b, "S", DOOR_GAP);
+    building([b], door, group, house(b, i, "market"));
   });
   for (const bed of map.gardens) group.add(model(bed, "garden"));
   for (const pool of map.pools) group.add(model(pool, "pool"));
   group.add(model(map.pools[1]!, "slide"));
-  group.add(buildTrees([...map.trees, ...ringPoints(map)]));
+  const points = [...map.trees, ...ringPoints(map)];
+  const trees = buildTrees(points);
+  trees.name = "trees";
+  trees.userData["points"] = points;
+  group.add(trees);
   return group;
 }
 
@@ -284,7 +344,7 @@ function mark(box: Box, color: number): THREE.Mesh {
 }
 
 // A line on the ground between two points, as a thin slab.
-function strip(from: Point, to: Point, hv: number): Box {
+export function strip(from: Point, to: Point, hv: number): Box {
   const length = Math.hypot(to.x - from.x, to.z - from.z);
   return {
     x: (from.x + to.x) / 2,
