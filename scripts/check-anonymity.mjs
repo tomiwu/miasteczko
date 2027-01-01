@@ -22,6 +22,11 @@ const PARTS = [
   ["łęczy", "ck"],
   ["leczy", "ck"],
   ["bogumi", "ł"],
+  ["bogumi", "la"],
+  ["targ", "owa"],
+  ["dąb", "ska"],
+  ["dab", "ska"],
+  ["ture", "cka"],
   ["51.", "97"],
   ["18.", "79"],
 ];

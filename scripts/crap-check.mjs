@@ -38,8 +38,6 @@ const args = [
   COVERAGE_FILE,
   "--include",
   "src/**",
-  "--exclude",
-  "src/main.ts",
 ];
 
 const stdout = execFileSync(bin, args, {

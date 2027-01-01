@@ -1,0 +1,177 @@
+import * as THREE from "three";
+import { applyLook, createCharacter } from "../character";
+import type { Look } from "../choices";
+import { boxContains, type Point } from "../logic/geometry";
+import { createRouter } from "../logic/path";
+import { createTerrain } from "../logic/terrain";
+import {
+  TOWN,
+  onBridge,
+  withAllSitesBuilt,
+  type TownMap,
+} from "../logic/townMap";
+import {
+  createWalker,
+  stepWalker,
+  walkTo,
+  type Controls,
+  type Walker,
+} from "../logic/walker";
+import { buildOverheadMarks, buildTownScene, DECK_HEIGHT } from "./townScene";
+
+const FOV = 55;
+// The play camera stands behind the character and above it.
+export const CAMERA_BACK = 9;
+export const CAMERA_UP = 5.5;
+const LOOK_AHEAD = 4;
+// The overhead camera stays above the tallest roof and mark.
+const MARK_CLEARANCE = 20;
+
+export interface TownView {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  walker: Walker;
+  character: THREE.Group;
+  press(key: string, down: boolean): void;
+  // Releases all keys. A page without focus gets no key-up event.
+  releaseKeys(): void;
+  // Walks to the point under a screen position. Uses -1 to 1 coordinates.
+  click(ndcX: number, ndcY: number): boolean;
+  setLook(look: Look): void;
+  setOverhead(on: boolean): void;
+  isOverhead(): boolean;
+  step(deltaSeconds: number): void;
+  resize(width: number, height: number): void;
+  // Puts the character on the square. New and restored visits both start here.
+  toSquare(): void;
+}
+
+// Routes from the square to every site door. They show in the overhead view.
+// They do not go over a reserved site.
+function routesToSites(map: TownMap): Map<string, Point[]> {
+  const router = createRouter(createTerrain(withAllSitesBuilt(map)));
+  return new Map(
+    map.sites.map((site) => [
+      site.id,
+      router.route(map.spawn, site.door) ?? [],
+    ]),
+  );
+}
+
+export function controlsFrom(keys: ReadonlySet<string>): Controls {
+  const axis = (plus: string, minus: string): number =>
+    Number(keys.has(plus)) - Number(keys.has(minus));
+  return {
+    forward: axis("ArrowUp", "ArrowDown"),
+    turn: axis("ArrowLeft", "ArrowRight"),
+  };
+}
+
+export function createTownView(
+  width: number,
+  height: number,
+  map: TownMap = TOWN,
+): TownView {
+  const terrain = createTerrain(map);
+  const router = createRouter(terrain);
+  const walker = createWalker(terrain);
+  const keys = new Set<string>();
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xd6f0ff);
+  scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+  const sun = new THREE.DirectionalLight(0xfff4d6, 1.6);
+  sun.position.set(60, 120, 80);
+  scene.add(sun);
+  scene.add(buildTownScene(map));
+  const marks = buildOverheadMarks(map, routesToSites(map));
+  marks.visible = false;
+  scene.add(marks);
+  const character = createCharacter();
+  scene.add(character);
+
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 3000);
+  const raycaster = new THREE.Raycaster();
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+  const placeCharacter = (): void => {
+    const deck =
+      onBridge(map, walker) || boxContains(map.castleApproach, walker);
+    character.position.set(walker.x, deck ? DECK_HEIGHT : 0, walker.z);
+    character.rotation.y = walker.heading;
+  };
+  // The camera follows the heading. It always looks over the shoulder.
+  const placeCamera = (): void => {
+    const fx = Math.sin(walker.heading);
+    const fz = Math.cos(walker.heading);
+    camera.position.set(
+      walker.x - fx * CAMERA_BACK,
+      CAMERA_UP,
+      walker.z - fz * CAMERA_BACK,
+    );
+    camera.up.set(0, 1, 0);
+    camera.lookAt(walker.x + fx * LOOK_AHEAD, 1.5, walker.z + fz * LOOK_AHEAD);
+  };
+  // The test view looks straight down. North is at the top of the screen.
+  const placeOverhead = (): void => {
+    const { bounds } = map;
+    const centreX = (bounds.minX + bounds.maxX) / 2;
+    const centreZ = (bounds.minZ + bounds.maxZ) / 2;
+    const tan = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const fit = Math.max(
+      (bounds.maxZ - bounds.minZ) / 2 / tan,
+      (bounds.maxX - bounds.minX) / 2 / (tan * camera.aspect),
+    );
+    camera.position.set(centreX, fit + MARK_CLEARANCE, centreZ);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(centreX, 0, centreZ);
+  };
+  const place = (): void => {
+    placeCharacter();
+    if (marks.visible) {
+      placeOverhead();
+    } else {
+      placeCamera();
+    }
+  };
+  const view: TownView = {
+    scene,
+    camera,
+    walker,
+    character,
+    press(key, down): void {
+      if (down) {
+        keys.add(key);
+      } else {
+        keys.delete(key);
+      }
+    },
+    releaseKeys: () => keys.clear(),
+    click(ndcX, ndcY): boolean {
+      raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      const hit = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
+      return hit !== null && walkTo(router, walker, { x: hit.x, z: hit.z });
+    },
+    setLook: (look) => applyLook(character, look),
+    setOverhead(on): void {
+      marks.visible = on;
+      place();
+    },
+    isOverhead: () => marks.visible,
+    step(deltaSeconds): void {
+      stepWalker(terrain, walker, controlsFrom(keys), deltaSeconds);
+      place();
+    },
+    resize(nextWidth, nextHeight): void {
+      camera.aspect = Math.max(1, nextWidth) / Math.max(1, nextHeight);
+      camera.updateProjectionMatrix();
+      place();
+    },
+    toSquare(): void {
+      Object.assign(walker, createWalker(terrain));
+      keys.clear();
+      place();
+    },
+  };
+  view.resize(width, height);
+  return view;
+}

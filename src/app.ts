@@ -12,7 +12,7 @@ import {
 } from "./choices";
 import { STRINGS } from "./strings";
 
-export type ScreenName = "title" | "creator";
+export type ScreenName = "title" | "creator" | "town";
 
 export interface AppActions {
   turnBy(steps: number): void;
@@ -20,6 +20,8 @@ export interface AppActions {
   look(): Look;
   // Applies one choice to the draft. Returns the draft look after the change.
   choose(category: Category, id: string): Look;
+  // Puts the character on the market square when the town screen opens.
+  enterTown(): void;
 }
 
 export interface AppHandle {
@@ -227,9 +229,20 @@ function buildChoicePanel(
   return { node, show };
 }
 
+function buildTownScreen(onBack: () => void): HTMLElement {
+  const screen = element("section", "screen screen-town", "town-screen");
+  const back = iconButton("town-back", STRINGS.backIcon, STRINGS.back, onBack);
+  back.classList.add("control-back");
+  const hint = element("p", "town-hint", "town-hint");
+  hint.textContent = `${STRINGS.townHintIcon} ${STRINGS.townHint}`;
+  screen.append(back, hint);
+  return screen;
+}
+
 function buildCreatorScreen(
   actions: AppActions,
   onBack: () => void,
+  onTown: () => void,
 ): { screen: HTMLElement; show: (look: Look) => void } {
   const screen = element("section", "screen screen-creator", "creator-screen");
   const heading = element("h2", "creator-title", "creator-title");
@@ -262,7 +275,15 @@ function buildCreatorScreen(
     "panel-hair",
     "hair-panel",
   );
-  screen.append(heading, face.node, hair.node, bar, back);
+  const town = iconButton(
+    "town-button",
+    STRINGS.toTownIcon,
+    STRINGS.toTown,
+    onTown,
+    STRINGS.toTown,
+  );
+  town.classList.add("control-town");
+  screen.append(heading, face.node, hair.node, bar, back, town);
   return {
     screen,
     show(look: Look): void {
@@ -276,18 +297,25 @@ function buildCreatorScreen(
 export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   let current: ScreenName = "title";
   const title = buildTitleScreen(() => handle.show("creator"));
-  const { screen: creator, show: showLook } = buildCreatorScreen(actions, () =>
-    handle.show("title"),
+  const { screen: creator, show: showLook } = buildCreatorScreen(
+    actions,
+    () => handle.show("title"),
+    () => handle.show("town"),
   );
+  const town = buildTownScreen(() => handle.show("creator"));
   const handle: AppHandle = {
     current: () => current,
     show(screen: ScreenName): void {
       current = screen;
       title.hidden = screen !== "title";
       creator.hidden = screen !== "creator";
+      town.hidden = screen !== "town";
+      if (screen === "town") {
+        actions.enterTown();
+      }
     },
   };
-  root.append(title, creator);
+  root.append(title, creator, town);
   showLook(actions.look());
   handle.show("title");
 
