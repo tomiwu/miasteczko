@@ -162,8 +162,18 @@ describe("walker with clicks", () => {
       ],
     ];
     for (const [from, to] of pairs) {
-      const route = router.route(from, to);
+      // Count the ground checks. Too many checks stop the game after a click.
+      let checks = 0;
+      const counted = createRouter({
+        ...terrain,
+        canStand(p) {
+          checks += 1;
+          return terrain.canStand(p);
+        },
+      });
+      const route = counted.route(from, to);
       expect(route?.[route.length - 1]).toEqual(to);
+      expect(checks).toBeLessThan(80_000);
     }
   });
 

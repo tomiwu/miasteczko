@@ -243,29 +243,51 @@ function search(grid: Grid, start: number, goal: number): Point[] | null {
     heap,
     goalPoint: grid.centre(goal),
   };
+  // The heap can hold a cell more than once. Only the first one is useful.
+  const done = new Uint8Array(grid.cols * grid.rows);
   heap.push(0, start);
   while (heap.length > 0) {
     const current = heap.pop();
     if (current === goal) {
       return trace(grid, parent, goal);
     }
-    expand(grid, state, current);
+    if (done[current] === 0) {
+      done[current] = 1;
+      expand(grid, state, current);
+    }
   }
   return null;
+}
+
+// Finds a far point that the character can walk straight to. The jumps get
+// smaller by half, so a long route needs only a few line checks.
+function farthest(
+  terrain: Terrain,
+  anchor: Point,
+  points: Point[],
+  first: number,
+): number {
+  let reach = first;
+  for (let jump = points.length >> 1; jump > 0; jump >>= 1) {
+    const next = points[reach + jump];
+    if (next && clearLine(terrain, anchor, next)) {
+      reach += jump;
+    }
+  }
+  return reach;
 }
 
 // Removes waypoints when the character can walk straight past them.
 function smooth(terrain: Terrain, from: Point, points: Point[]): Point[] {
   const route: Point[] = [];
   let anchor = from;
-  points.forEach((point, i) => {
-    const next = points[i + 1];
-    if (next && !clearLine(terrain, anchor, next)) {
-      route.push(point);
-      anchor = point;
-    }
-  });
-  route.push(points[points.length - 1] as Point);
+  let next = 0;
+  while (next < points.length) {
+    const reach = farthest(terrain, anchor, points, next);
+    anchor = points[reach] as Point;
+    route.push(anchor);
+    next = reach + 1;
+  }
   return route;
 }
 
