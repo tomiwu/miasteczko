@@ -12,6 +12,7 @@ import {
   redactSecrets,
   selectNextReadyIssue,
   selectReviewerModel,
+  chooseArtAgents,
 } from "./loop-policy.mts";
 
 // 1. Deterministic secret redaction test (invented token, never printed).
@@ -191,6 +192,27 @@ import {
   assert.equal(sent, false);
   assert.equal(lines.length, 1);
   assert.match(lines[0] ?? "", /^would POST /);
+}
+
+// 7. Art label selects Astra as implementer and a different reviewer.
+{
+  const art = chooseArtAgents(["Sandcastle", "art"], false);
+  assert.equal(art?.implementer, "gpt-6.3-astra-high");
+  assert.equal(art?.implementerUsesCursor, true);
+  assert.equal(art?.reviewer, "claude-sonnet-5-5");
+  assert.equal(art?.reviewerUsesCursor, false);
+  assert.notEqual(art?.implementer, art?.reviewer);
+
+  const limited = chooseArtAgents(["art"], true);
+  assert.equal(limited?.implementer, "gpt-6.3-astra-high");
+  assert.equal(limited?.reviewer, "claude-opus-5-6-high");
+  assert.equal(limited?.reviewerUsesCursor, true);
+  assert.notEqual(limited?.implementer, limited?.reviewer);
+
+  assert.equal(
+    chooseArtAgents(["Sandcastle", "priority: critical"], false),
+    null,
+  );
 }
 
 console.log("All loop-policy tests passed.");

@@ -21,6 +21,7 @@ import {
   redactSecrets,
   selectNextReadyIssue,
   selectReviewerModel,
+  chooseArtAgents,
   writeStatus,
   type CiJobStatus,
   type IssueItem,
@@ -353,11 +354,28 @@ async function main(): Promise<void> {
 
     try {
       const implPrompt = `${readFileSync(".sandcastle/implement-prompt.md", "utf8")}\n\n# Issue #${nextIssue.number}: ${nextIssue.title}\n\n${nextIssue.body}`;
-      await runAgentPhase(sandbox, "implementer", implPrompt, nextIssue.number);
+      const claudeLimited =
+        claudeResetAtMs !== undefined && claudeResetAtMs > Date.now();
+      const artAgents = chooseArtAgents(nextIssue.labels, claudeLimited);
+      if (artAgents) {
+        log(
+          `Art issue #${nextIssue.number}: implementer Cursor CLI (${artAgents.implementer}), reviewer ${artAgents.reviewerUsesCursor ? "Cursor CLI" : "Claude Code"} (${artAgents.reviewer}).`,
+        );
+      }
+      await runAgentPhase(
+        sandbox,
+        "implementer",
+        implPrompt,
+        nextIssue.number,
+        artAgents?.implementer,
+      );
 
-      const authorModel = modelOfLabel(LABELS[agentIndex] ?? LABELS[0]);
-      const reviewModel = selectReviewerModel(authorModel, CURSOR_MODELS);
-      if (reviewModel && CURSOR_READY) {
+      const authorModel =
+        artAgents?.implementer ?? modelOfLabel(LABELS[agentIndex] ?? LABELS[0]);
+      const reviewModel = artAgents
+        ? artAgents.reviewer
+        : selectReviewerModel(authorModel, CURSOR_MODELS);
+      if (reviewModel && (CURSOR_READY || artAgents)) {
         const revPrompt = `${readFileSync(".sandcastle/review-prompt.md", "utf8")}\n\n# Issue #${nextIssue.number}: ${nextIssue.title}\n\n${nextIssue.body}`;
         await runAgentPhase(
           sandbox,

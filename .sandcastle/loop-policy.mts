@@ -365,3 +365,31 @@ export function writeStatus(
   writeFileSync(tmp, JSON.stringify(payload, null, 2) + "\n");
   renameSync(tmp, statusFile);
 }
+
+export const ART_IMPLEMENTER_MODEL = "gpt-6.3-astra-high";
+export const ART_REVIEW_MODEL = "claude-sonnet-5-5";
+export const ART_REVIEW_WHEN_CLAUDE_LIMITED = "claude-opus-5-6-high";
+
+export function isArtIssue(labels: readonly string[]): boolean {
+  return labels.some((label) => label.toLowerCase() === "art");
+}
+
+export interface ArtAgents {
+  readonly implementer: string;
+  readonly implementerUsesCursor: boolean;
+  readonly reviewer: string;
+  readonly reviewerUsesCursor: boolean;
+}
+
+export function chooseArtAgents(
+  labels: readonly string[],
+  claudeLimited: boolean,
+): ArtAgents | null {
+  if (!isArtIssue(labels)) return null;
+  return {
+    implementer: ART_IMPLEMENTER_MODEL,
+    implementerUsesCursor: true,
+    reviewer: claudeLimited ? ART_REVIEW_WHEN_CLAUDE_LIMITED : ART_REVIEW_MODEL,
+    reviewerUsesCursor: claudeLimited,
+  };
+}

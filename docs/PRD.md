@@ -23,6 +23,9 @@ The player must be able to complete this path without help:
 
 ## Decisions (veto allowed)
 
+- Town view before the rest of the creator (owner, 2027-01-01).
+- Art issues are implemented by Astra (gpt-6.3-astra-high) (owner, 2027-01-01).
+
 - Early GitHub Pages preview from the first merge (owner, 2027-01-01).
 
 ### Game
