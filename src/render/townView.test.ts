@@ -1,7 +1,13 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
-import { distance, sidePoint, type Point } from "../logic/geometry";
+import {
+  boxContains,
+  distance,
+  sidePoint,
+  type Box,
+  type Point,
+} from "../logic/geometry";
 import { clearLine } from "../logic/path";
 import { TRIGGER_RADIUS, buildShops } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
@@ -88,6 +94,44 @@ describe("town view play camera", () => {
       crowns.getMatrixAt(i, matrix);
       expect(matrix.elements[13]).toBeGreaterThan(3);
     }
+  });
+
+  it("does not cut a building open in front of the camera on any street", () => {
+    const v = createTownView(1280, 720);
+    const solids: { object: THREE.Object3D; boxes: Box[]; top: number }[] = [];
+    v.scene.updateMatrixWorld(true);
+    v.scene.traverse((object) => {
+      const boxes = object.userData["solids"] as Box[] | undefined;
+      if (!boxes) return;
+      const top = new THREE.Box3().setFromObject(object).max.y;
+      solids.push({ object, boxes, top });
+    });
+    expect(solids.length).toBeGreaterThan(TOWN.market.length);
+    const corners = [-1, 1].flatMap((x) => [-1, 1].map((y) => [x, y] as const));
+    const cut = new Set<string>();
+    for (const { id, box } of TOWN.streets) {
+      for (let u = -box.hu; u <= box.hu; u += 2) {
+        for (let turn = 0; turn < 8; turn += 1) {
+          v.walker.x = box.x + u * Math.cos(box.a);
+          v.walker.z = box.z + u * Math.sin(box.a);
+          v.walker.heading = Math.PI / 2 - box.a + (turn * Math.PI) / 4;
+          v.step(0);
+          v.leaveRoom();
+          // The near plane must stay out of each visible solid.
+          const inside = corners.some(([x, y]) => {
+            const p = new THREE.Vector3(x, y, -1).unproject(v.camera);
+            return solids.some(
+              ({ object, boxes, top }) =>
+                visible(object) &&
+                p.y < top &&
+                boxes.some((b) => boxContains(b, p)),
+            );
+          });
+          if (inside) cut.add(id);
+        }
+      }
+    }
+    expect([...cut]).toEqual([]);
   });
 
   it("keeps the player and the tower cap in view beside the market trees", () => {

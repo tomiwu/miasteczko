@@ -34,6 +34,8 @@ const LOOK_AHEAD = 4;
 const VISIT_GAP = 9;
 // Less than the character radius. A wall at the side of the player stays in view.
 const SIGHT_HALF = 0.4;
+// Less than SIGHT_HALF. A larger value cuts open the houses beside the camera.
+const NEAR = 0.3;
 // The overhead camera stays above the tallest roof and mark.
 const MARK_CLEARANCE = 20;
 
@@ -120,8 +122,7 @@ export function createTownView(
   );
   scene.add(shadow);
 
-  // Cut off nearby trees and walls behind the player. Keep the ground in view.
-  const camera = new THREE.PerspectiveCamera(FOV, 1, 5.2, haze.far);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, NEAR, haze.far);
   const frustum = new THREE.Frustum();
   const projection = new THREE.Matrix4();
   const raycaster = new THREE.Raycaster();
@@ -204,6 +205,8 @@ export function createTownView(
     setOverhead(on): void {
       marks.visible = on;
       scene.fog = on ? null : haze;
+      // A far camera needs a larger near value. If not, the ground layers flicker.
+      camera.near = on ? MARK_CLEARANCE : NEAR;
       camera.far = on ? 3000 : haze.far;
       camera.updateProjectionMatrix();
       place();
