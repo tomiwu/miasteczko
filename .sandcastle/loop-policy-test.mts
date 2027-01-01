@@ -194,24 +194,38 @@ import {
   assert.match(lines[0] ?? "", /^would POST /);
 }
 
-// 7. Art label selects Astra as implementer and a different reviewer.
+// 7. Art label selects Astra as implementer and Opus as reviewer.
 {
-  const art = chooseArtAgents(["Sandcastle", "art"], false);
+  const art = chooseArtAgents(["Sandcastle", "art"]);
   assert.equal(art?.implementer, "gpt-6.3-astra-high");
   assert.equal(art?.implementerUsesCursor, true);
-  assert.equal(art?.reviewer, "claude-sonnet-5-5");
-  assert.equal(art?.reviewerUsesCursor, false);
-  assert.notEqual(art?.implementer, art?.reviewer);
+  assert.equal(art?.reviewer, "claude-opus-5-6-high");
+  assert.equal(art?.reviewerUsesCursor, true);
+  assert.equal(chooseArtAgents(["Sandcastle", "priority: critical"]), null);
+}
 
-  const limited = chooseArtAgents(["art"], true);
-  assert.equal(limited?.implementer, "gpt-6.3-astra-high");
-  assert.equal(limited?.reviewer, "claude-opus-5-6-high");
-  assert.equal(limited?.reviewerUsesCursor, true);
-  assert.notEqual(limited?.implementer, limited?.reviewer);
-
+// 8. skipArt holds art issues.
+{
+  const issues = [
+    {
+      number: 50,
+      title: "art",
+      body: "",
+      state: "OPEN",
+      labels: ["sandcastle", "art"],
+    },
+    {
+      number: 51,
+      title: "code",
+      body: "",
+      state: "OPEN",
+      labels: ["sandcastle"],
+    },
+  ];
   assert.equal(
-    chooseArtAgents(["Sandcastle", "priority: critical"], false),
-    null,
+    selectNextReadyIssue(issues, { hasTownLayoutOnMain: true, skipArt: true })
+      ?.number,
+    51,
   );
 }
 
