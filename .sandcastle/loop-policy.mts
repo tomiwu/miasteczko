@@ -177,6 +177,7 @@ export function selectNextReadyIssue(
   opts: {
     hasTownLayoutOnMain: boolean;
     openPrIssueNumbers?: readonly number[];
+    skipArt?: boolean;
   } = {
     hasTownLayoutOnMain: true,
   },
@@ -189,6 +190,7 @@ export function selectNextReadyIssue(
     if (lowerLabels.includes("loop-failed") || lowerLabels.includes("hardware"))
       return false;
     if (issue.number === 9 && !opts.hasTownLayoutOnMain) return false;
+    if (opts.skipArt && isArtIssue(issue.labels)) return false;
     const deps = parseBlockedBy(issue.body);
     return deps.every((depNum) => byNumber.get(depNum)?.state === "CLOSED");
   });
@@ -367,8 +369,7 @@ export function writeStatus(
 }
 
 export const ART_IMPLEMENTER_MODEL = "gpt-6.3-astra-high";
-export const ART_REVIEW_MODEL = "claude-sonnet-5-5";
-export const ART_REVIEW_WHEN_CLAUDE_LIMITED = "claude-opus-5-6-high";
+export const ART_REVIEW_MODEL = "claude-opus-5-6-high";
 
 export function isArtIssue(labels: readonly string[]): boolean {
   return labels.some((label) => label.toLowerCase() === "art");
@@ -381,15 +382,12 @@ export interface ArtAgents {
   readonly reviewerUsesCursor: boolean;
 }
 
-export function chooseArtAgents(
-  labels: readonly string[],
-  claudeLimited: boolean,
-): ArtAgents | null {
+export function chooseArtAgents(labels: readonly string[]): ArtAgents | null {
   if (!isArtIssue(labels)) return null;
   return {
     implementer: ART_IMPLEMENTER_MODEL,
     implementerUsesCursor: true,
-    reviewer: claudeLimited ? ART_REVIEW_WHEN_CLAUDE_LIMITED : ART_REVIEW_MODEL,
-    reviewerUsesCursor: claudeLimited,
+    reviewer: ART_REVIEW_MODEL,
+    reviewerUsesCursor: true,
   };
 }

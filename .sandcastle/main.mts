@@ -39,7 +39,7 @@ const IDLE_POLL_MINUTES = Number(process.env.IDLE_POLL_MINUTES ?? "5");
 const AUTO_MERGE = process.env.AUTO_MERGE !== "0";
 const DRY_RUN = process.env.DRY_RUN === "1";
 const WEBHOOK_DRY_RUN = process.env.WEBHOOK_DRY_RUN === "1";
-// ART_ASTRA=0 sends art issues to the normal agent chain (for example when Cursor usage is empty).
+// ART_ASTRA=0 holds art issues (Astra only) until Cursor usage is back.
 const ART_ASTRA = process.env.ART_ASTRA !== "0";
 
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL ?? "claude-sonnet-5-5";
@@ -296,6 +296,7 @@ async function main(): Promise<void> {
     const nextIssue = selectNextReadyIssue(issues, {
       hasTownLayoutOnMain,
       openPrIssueNumbers: [...openPrs.keys()],
+      skipArt: !ART_ASTRA,
     });
 
     if (!nextIssue) {
@@ -354,11 +355,7 @@ async function main(): Promise<void> {
 
     try {
       const implPrompt = `${readFileSync(".sandcastle/implement-prompt.md", "utf8")}\n\n# Issue #${nextIssue.number}: ${nextIssue.title}\n\n${nextIssue.body}`;
-      const claudeLimited =
-        claudeResetAtMs !== undefined && claudeResetAtMs > Date.now();
-      const artAgents = ART_ASTRA
-        ? chooseArtAgents(nextIssue.labels, claudeLimited)
-        : null;
+      const artAgents = chooseArtAgents(nextIssue.labels);
       if (artAgents) {
         log(
           `Art issue #${nextIssue.number}: implementer Cursor CLI (${artAgents.implementer}), reviewer ${artAgents.reviewerUsesCursor ? "Cursor CLI" : "Claude Code"} (${artAgents.reviewer}).`,
