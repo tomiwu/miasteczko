@@ -65,9 +65,21 @@ test("starts on the market square and walks with the arrow keys and a click", as
   await page.screenshot({ path: testInfo.outputPath("town-play.png") });
 
   const start = await position(page);
+  // Movement depends on rendered frames. Wait for the distance, not a fixed time.
   await page.keyboard.down("ArrowUp");
-  await page.waitForTimeout(600);
-  await page.keyboard.up("ArrowUp");
+  try {
+    await expect
+      .poll(
+        async () => {
+          const current = await position(page);
+          return Math.hypot(current[0] - start[0], current[1] - start[1]);
+        },
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThan(2);
+  } finally {
+    await page.keyboard.up("ArrowUp");
+  }
   const afterKeys = await position(page);
   expect(
     Math.hypot(afterKeys[0] - start[0], afterKeys[1] - start[1]),
@@ -84,7 +96,15 @@ test("starts on the market square and walks with the arrow keys and a click", as
 
   // A click on the ground in front of the camera starts a walk.
   await page.mouse.click(640, 330);
-  await page.waitForTimeout(2500);
+  await expect
+    .poll(
+      async () => {
+        const current = await position(page);
+        return Math.hypot(current[0] - afterBlur[0], current[1] - afterBlur[1]);
+      },
+      { timeout: 10_000 },
+    )
+    .toBeGreaterThan(2);
   const afterClick = await position(page);
   expect(
     Math.hypot(afterClick[0] - afterBlur[0], afterClick[1] - afterBlur[1]),
