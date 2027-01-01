@@ -1,0 +1,11 @@
+dist/
+coverage/
+node_modules/
+playwright-report/
+test-results/
+package-lock.json
+.sandcastle/node_modules/
+.sandcastle/package-lock.json
+.sandcastle/worktrees/
+.sandcastle/logs/
+docs/
