@@ -6,8 +6,8 @@ No second approval is necessary.
 
 ## Goal
 
-Make a calm 3D game for a child of about 7 years.
-The player makes a character and explores Uniejów.
+Make a calm 3D game for children.
+The player makes a character and explores a small town.
 The player can change the appearance of the character.
 There is no time limit for a visit.
 There is no game over.
@@ -22,6 +22,8 @@ The player must be able to complete this path without help:
 5. Reload the game. Check the character, purchases and coin balance.
 
 ## Decisions (veto allowed)
+
+- The public repo does not name the real town or the player's age (owner, 2027-01-01).
 
 - Town view before the rest of the creator (owner, 2027-01-01).
 - Art issues are implemented by Astra (gpt-6.3-astra-high) (owner, 2027-01-01).
@@ -57,8 +59,8 @@ The player must be able to complete this path without help:
   Spend coins in the salons and the clothes shop.
   After the MVP, the player can also buy furniture at home.
   Show the price before confirmation. Never allow a negative balance.
-- **Q9. Town.** Use the real name Uniejów. Use invented shop names.
-  Show the market square, church, Warta river, castle in the park and thermal pools.
+- **Q9. Town.** The town has no real name. The title stays "Miasteczko". Use invented shop names.
+  Show the market square, church, river, castle in the park and thermal pools.
 - **Q10. Home.** Owner decision: 1 January 2027 at 19:11 Europe/Warsaw.
   The player can choose a free house in town.
   As an alternative, she can build a simple house on an empty plot.
@@ -84,16 +86,16 @@ Test movement on a neutral surface in the meantime.
 Keep the cute toon style. Real geography takes priority over the concept images.
 Do not guess positions, distances or crossings.
 
-- Put the old town on the northeast bank of the Warta.
-  Put the church northwest of the market square (Rynek).
-  Put the separate white bell tower between the church and Rynek.
-  Keep the center of Rynek free of buildings.
-- Put the castle, its park and the thermal park (Termy) on the southwest bank.
-  Put Termy southeast of the castle.
-  The pedestrian bridge and the Łęczycka road bridge cross the Warta.
+- Put the old town on the northeast bank of the river.
+  Put the church northwest of the market square.
+  Put the separate white bell tower between the church and the market square.
+  Keep the center of the market square free of buildings.
+- Put the castle, its park and the thermal park on the southwest bank.
+  Put the thermal park southeast of the castle.
+  The pedestrian bridge and the road bridge cross the river.
   The wooden bridge leads to the castle entrance.
 - Reserve existing town houses and empty building plots on residential streets.
-  Use gaps that look natural in the Uniejów layout.
+  Use gaps that look natural in the town layout.
   Do not remove buildings or move landmarks to make space.
   Keep sites clear of public squares, parks, water, paths and bridge entrances.
   Give each site a stable ID and a clear route from the street to the door.

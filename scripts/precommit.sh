@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+node scripts/check-anonymity.mjs
 npm run format:check
 npm run lint
 npm run typecheck
