@@ -52,6 +52,59 @@ describe("createCharacter", () => {
     expect(triangles).toBeLessThan(3000);
   });
 
+  it.each(HAIR_STYLES)("keeps $id and its outlines low-poly", ({ id }) => {
+    const look = { ...DEFAULT_LOOK, hairStyle: id, eyes: "sparkle" };
+    const model = createCharacter(look);
+    for (const outfit of OUTFITS) {
+      applyLook(model, { ...look, outfit: outfit.id });
+      const triangles = meshes(model).reduce((sum, { geometry }) => {
+        const vertices = geometry.index ?? geometry.getAttribute("position");
+        return sum + vertices.count / 3;
+      }, 0);
+      // Braids and curls need more triangles for the outline of each lock.
+      expect(triangles).toBeLessThan(3600);
+    }
+    for (const name of ["head", "hair", "outfit"]) {
+      const shells = meshes(named(model, name)).filter(
+        (mesh) => (mesh.material as THREE.Material).side === THREE.BackSide,
+      );
+      expect(shells.length).toBeGreaterThan(0);
+      for (const shell of shells) {
+        expect(shell.scale.x).toBeGreaterThan(1);
+        expect(shell.scale.y).toBeGreaterThan(1);
+        expect(shell.scale.z).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it.each(["round", "sparkle"])(
+    "shows large %s eyes with highlights",
+    (eyes) => {
+      const model = createCharacter({ ...DEFAULT_LOOK, eyes });
+      const size = new THREE.Box3()
+        .setFromObject(named(model, "eye"))
+        .getSize(new THREE.Vector3());
+      expect(size.x).toBeGreaterThan(0.19);
+      expect(size.y).toBeGreaterThan(0.19);
+      for (const name of ["iris", "pupil", "lash", "brow"]) {
+        expect(model.getObjectsByProperty("name", name)).toHaveLength(2);
+      }
+      const lights = model.getObjectsByProperty("name", "highlight");
+      expect(lights).toHaveLength(eyes === "round" ? 2 : 4);
+      model.updateMatrixWorld();
+      for (const light of lights) {
+        const center = new THREE.Box3()
+          .setFromObject(light)
+          .getCenter(new THREE.Vector3());
+        const ray = new THREE.Raycaster(
+          new THREE.Vector3(center.x, center.y, 3),
+          new THREE.Vector3(0, 0, -1),
+        );
+        expect(ray.intersectObject(model)[0]?.object).toBe(light);
+      }
+    },
+  );
+
   it("has a large chibi head on a small body", () => {
     const headBox = new THREE.Box3().setFromObject(named(character, "head"));
     const headHeight = headBox.max.y - headBox.min.y;
@@ -304,6 +357,29 @@ describe("hair", () => {
     },
   );
 
+  // The cap outline alone is not enough. Outer hair hides it.
+  it.each(HAIR_STYLES)(
+    "outlines each $id part that goes past the cap",
+    ({ id }) => {
+      const model = createCharacter({ ...DEFAULT_LOOK, hairStyle: id });
+      const [cap, ...others] = hairMeshes(model).map((mesh) => ({
+        mesh,
+        box: new THREE.Box3().setFromBufferAttribute(
+          mesh.geometry.getAttribute("position") as THREE.BufferAttribute,
+        ),
+      }));
+      const outer = others.filter(
+        ({ box }) =>
+          box.max.x > cap!.box.max.x + 0.001 ||
+          box.min.z < cap!.box.min.z - 0.001,
+      );
+      expect(outer.length).toBeGreaterThan(0);
+      for (const { mesh } of [cap!, ...outer]) {
+        expect(mesh.getObjectByName("outline")).toBeDefined();
+      }
+    },
+  );
+
   it("does not stack hair models after many changes", () => {
     const character = createCharacter();
     const count = (): number => meshes(named(character, "hair")).length;
@@ -380,6 +456,24 @@ describe("hair", () => {
     });
     applyLook(character, { ...DEFAULT_LOOK, hairStyle: "bob" });
     expect(freed).toBe(true);
+  });
+
+  it("frees each shared hair shape and material only once", () => {
+    const model = createCharacter();
+    const hair = meshes(named(model, "hair"));
+    const shapes = new Set(hair.map((mesh) => mesh.geometry));
+    const materials = new Set(
+      hair.map((mesh) => mesh.material as THREE.Material),
+    );
+    let freedShapes = 0;
+    let freedMaterials = 0;
+    for (const shape of shapes)
+      shape.addEventListener("dispose", () => freedShapes++);
+    for (const material of materials)
+      material.addEventListener("dispose", () => freedMaterials++);
+    applyLook(model, { ...DEFAULT_LOOK, hairStyle: "curls" });
+    expect(freedShapes).toBe(shapes.size);
+    expect(freedMaterials).toBe(materials.size);
   });
 
   it("uses the first option for an unknown ID and the ponytail for an unknown style", () => {
