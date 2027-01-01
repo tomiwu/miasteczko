@@ -23,6 +23,8 @@ The player must be able to complete this path without help:
 
 ## Decisions (veto allowed)
 
+- Early GitHub Pages preview from the first merge (owner, 2027-01-01).
+
 ### Game
 
 - **Q1. Device and input.** Use desktop Chrome. Click a point to walk to it.
