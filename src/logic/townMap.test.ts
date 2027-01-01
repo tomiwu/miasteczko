@@ -10,6 +10,7 @@ import {
 import { clearLine, createRouter } from "./path";
 import { banksAt } from "./river";
 import { createTerrain } from "./terrain";
+import { createWalker, stepWalker } from "./walker";
 import {
   SCALE,
   TOWN,
@@ -178,9 +179,27 @@ describe("town map and the layout file", () => {
     expect(TOWN.crossings.map((c) => c.deck)).not.toContain(approach);
     expect(touchesRiver(approach, 1)).toBe(false);
     expect(bankSide(TOWN, approach)).toBe(SOUTHWEST);
+    expect(boxesOverlap(approach, landmark("castle").parts[0]!, 0.01)).toBe(
+      true,
+    );
     const door = landmark("castle").door;
     expect(boxContains(approach, door, 0.1)).toBe(true);
     expect(terrain.canStand(door)).toBe(true);
+  });
+
+  it("keeps the castle and its approach inside the park on dry land", () => {
+    expect(touchesRiver(TOWN.park, 0)).toBe(false);
+    for (const box of [...landmark("castle").parts, TOWN.castleApproach]) {
+      for (const u of [-box.hu, box.hu]) {
+        for (const v of [-box.hv, box.hv]) {
+          const corner = {
+            x: box.x + u * Math.cos(box.a) - v * Math.sin(box.a),
+            z: box.z + u * Math.sin(box.a) + v * Math.cos(box.a),
+          };
+          expect(boxContains(TOWN.park, corner)).toBe(true);
+        }
+      }
+    }
   });
 
   it("starts on the market square", () => {
@@ -261,7 +280,8 @@ describe("home sites", () => {
   });
 
   it("gives a route from the market square to each place, also with a house on each plot", () => {
-    const full = createRouter(createTerrain(withAllSitesBuilt(TOWN)));
+    const builtTerrain = createTerrain(withAllSitesBuilt(TOWN));
+    const full = createRouter(builtTerrain);
     const places: [string, Point][] = [
       ...TOWN.landmarks.map((l): [string, Point] => [l.id, l.door]),
       ...TOWN.sites.map((s): [string, Point] => [s.id, s.door]),
@@ -274,21 +294,18 @@ describe("home sites", () => {
       for (const p of walkLine([TOWN.spawn, ...built])) {
         expect(TOWN.sites.some((s) => boxContains(s.boundary, p))).toBe(false);
       }
-      for (const planner of [router, full]) {
-        const route = planner.route(TOWN.spawn, place) ?? [];
-        const end = route[route.length - 1] ?? TOWN.spawn;
-        expect(distance(end, place), name).toBeLessThan(0.01);
+      for (const [planner, ground] of [
+        [router, terrain],
+        [full, builtTerrain],
+      ] as const) {
+        const walker = createWalker(ground);
+        walker.route = planner.route(TOWN.spawn, place) ?? [];
+        const idle = { forward: 0, turn: 0 };
+        for (let i = 0; walker.route.length && i < 30 * 120; i++) {
+          stepWalker(ground, walker, idle, 1 / 30);
+        }
+        expect(distance(walker, place), name).toBeLessThan(0.05);
       }
-    }
-  });
-
-  it("gives a walking route from the market square to each door", () => {
-    for (const site of TOWN.sites) {
-      const route = router.route(TOWN.spawn, site.door) as Point[];
-      expect(route).not.toBeNull();
-      expect(
-        distance(route[route.length - 1] as Point, site.door),
-      ).toBeLessThan(0.01);
     }
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
 import { distance } from "../logic/geometry";
 import { TOWN, bankSide } from "../logic/townMap";
-import { MARK_HOUSE } from "./townScene";
+import { DECK_HEIGHT, MARK_HOUSE } from "./townScene";
 import {
   CAMERA_BACK,
   CAMERA_UP,
@@ -76,6 +76,16 @@ describe("town view play camera", () => {
     const stopped = { x: view.walker.x, z: view.walker.z };
     view.step(0.2);
     expect(distance(view.walker, stopped)).toBe(0);
+  });
+
+  it("stands on top of the wooden approach at the castle door", () => {
+    view.toSquare();
+    Object.assign(
+      view.walker,
+      TOWN.landmarks.find((l) => l.id === "castle")!.door,
+    );
+    view.step(0);
+    expect(view.character.position.y).toBe(DECK_HEIGHT);
   });
 
   it("stops when the page loses focus during a key press", () => {

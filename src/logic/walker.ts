@@ -81,7 +81,8 @@ function stepRoute(terrain: Terrain, walker: Walker, dt: number): void {
     (dx / remaining) * length,
     (dz / remaining) * length,
   );
-  if (distance(walker, goal) < 0.05) {
+  // Reach the corner before the next turn. A short cut can hit a wall.
+  if (distance(walker, goal) < 1e-6) {
     walker.route.shift();
   }
 }

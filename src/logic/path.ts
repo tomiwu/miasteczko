@@ -22,6 +22,9 @@ const NEIGHBOURS: readonly (readonly [number, number])[] = [
 
 // True if the character can walk straight from one point to the other.
 export function clearLine(terrain: Terrain, from: Point, to: Point): boolean {
+  if (!terrain.clearOfSolids(from, to)) {
+    return false;
+  }
   const steps = Math.ceil(distance(from, to) / LINE_STEP);
   return Array.from({ length: steps }, (_, i) => (i + 1) / steps).every((t) =>
     terrain.canStand({
@@ -77,7 +80,11 @@ class Grid {
   }
 
   // Returns the open cell in one square ring that is closest to a point.
-  private nearestInRing(p: Point, radius: number): [number, number] {
+  private nearestInRing(
+    p: Point,
+    radius: number,
+    connect: boolean,
+  ): [number, number] {
     const [col, row] = this.cellOf(p);
     const ring: number[] = [];
     for (let dc = -radius; dc <= radius; dc += 1) {
@@ -89,6 +96,9 @@ class Grid {
     }
     return ring
       .filter((index) => this.open(index))
+      .filter(
+        (index) => !connect || clearLine(this.terrain, p, this.centre(index)),
+      )
       .map((index): [number, number] => [
         index,
         distance(p, this.centre(index)),
@@ -100,9 +110,9 @@ class Grid {
   }
 
   // Returns the open cell closest to a point. It returns -1 if none is near.
-  nearestOpen(p: Point): number {
+  nearestOpen(p: Point, connect = false): number {
     for (let radius = 0; radius <= SEARCH_RADIUS; radius += 1) {
-      const [index] = this.nearestInRing(p, radius);
+      const [index] = this.nearestInRing(p, radius, connect);
       if (index >= 0) {
         return index;
       }
@@ -125,9 +135,14 @@ class Grid {
   // A diagonal step must not cut the corner of a wall.
   private canStep(col: number, row: number, dc: number, dr: number): boolean {
     const straight = dc === 0 || dr === 0;
+    const next = this.index(col + dc, row + dr);
     return (
-      this.open(this.index(col + dc, row + dr)) &&
-      (straight || this.cornersOpen(col, row, dc, dr))
+      this.open(next) &&
+      (straight || this.cornersOpen(col, row, dc, dr)) &&
+      this.terrain.clearOfSolids(
+        this.centre(this.index(col, row)),
+        this.centre(next),
+      )
     );
   }
 
@@ -314,10 +329,13 @@ export function createRouter(terrain: Terrain): Router {
 
   // Returns a walk on one bank, as waypoints after the start point.
   const local = (from: Point, to: Point): Point[] | null => {
-    const start = grid.nearestOpen(from);
-    const goal = grid.nearestOpen(to);
+    if (clearLine(terrain, from, to)) {
+      return [to];
+    }
+    const start = grid.nearestOpen(from, true);
+    const goal = grid.nearestOpen(to, true);
     const cells = start < 0 || goal < 0 ? null : search(grid, start, goal);
-    return cells && smooth(terrain, from, [...cells.slice(1), to]);
+    return cells && smooth(terrain, from, [...cells, to]);
   };
 
   // Picks the crossing with the shortest estimated walk. Returns its two ends.
@@ -345,14 +363,20 @@ export function createRouter(terrain: Terrain): Router {
   };
 
   // A click in the water or in a wall ends on the nearest ground.
-  const landing = (to: Point): Point => {
+  const landing = (to: Point): Point | null => {
+    if (terrain.canStand(to)) {
+      return to;
+    }
     const goal = grid.nearestOpen(to);
-    return terrain.canStand(to) || goal < 0 ? to : grid.centre(goal);
+    return goal < 0 ? null : grid.centre(goal);
   };
 
   return {
     route(from, to): Point[] | null {
       const end = landing(to);
+      if (!end) {
+        return null;
+      }
       const sameBank = bankSide(map, from) === bankSide(map, end);
       const deck = onBridge(map, from) || onBridge(map, end);
       return sameBank || deck ? local(from, end) : across(from, end);

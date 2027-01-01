@@ -75,6 +75,24 @@ describe("town scene", () => {
     expect(above.length).toBeGreaterThan(0);
   });
 
+  it("shows a door on the wall at each building entrance", () => {
+    const buildings = [
+      ...TOWN.landmarks.map((l) => ({ box: l.parts[0]!, door: l.door })),
+      ...TOWN.sites
+        .filter((s) => s.type === "house")
+        .map((s) => ({ box: s.boundary, door: s.door })),
+    ];
+    for (const { box, door } of buildings) {
+      const ray = new THREE.Raycaster(
+        new THREE.Vector3(door.x, 1, door.z),
+        new THREE.Vector3(box.x - door.x, 0, box.z - door.z).normalize(),
+        0,
+        1,
+      );
+      expect(ray.intersectObject(scene)[0]?.object.name).toBe("door");
+    }
+  });
+
   it("draws no home marks in the play scene", () => {
     const colors = colorsOf(scene);
     expect(colors).not.toContain(MARK_HOUSE);

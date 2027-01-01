@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { applyLook, createCharacter } from "../character";
 import type { Look } from "../choices";
-import type { Point } from "../logic/geometry";
+import { boxContains, type Point } from "../logic/geometry";
 import { createRouter } from "../logic/path";
 import { createTerrain } from "../logic/terrain";
 import {
@@ -17,14 +17,13 @@ import {
   type Controls,
   type Walker,
 } from "../logic/walker";
-import { buildOverheadMarks, buildTownScene } from "./townScene";
+import { buildOverheadMarks, buildTownScene, DECK_HEIGHT } from "./townScene";
 
 const FOV = 55;
 // The play camera stands behind the character and above it.
 export const CAMERA_BACK = 9;
 export const CAMERA_UP = 5.5;
 const LOOK_AHEAD = 4;
-const DECK_HEIGHT = 0.2;
 // The overhead camera stays above the tallest roof and mark.
 const MARK_CLEARANCE = 20;
 
@@ -95,8 +94,9 @@ export function createTownView(
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   const placeCharacter = (): void => {
-    const deck = onBridge(map, walker) ? DECK_HEIGHT : 0;
-    character.position.set(walker.x, deck, walker.z);
+    const deck =
+      onBridge(map, walker) || boxContains(map.castleApproach, walker);
+    character.position.set(walker.x, deck ? DECK_HEIGHT : 0, walker.z);
     character.rotation.y = walker.heading;
   };
   // The camera follows the heading. It always looks over the shoulder.

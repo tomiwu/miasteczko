@@ -123,6 +123,14 @@ describe("walker with the arrow keys", () => {
 });
 
 describe("walker with clicks", () => {
+  it.each(TOWN.crossings)("walks across the $id bridge", (crossing) => {
+    const [from, to] = deckEnds(crossing);
+    const walker = { ...createWalker(terrain), ...from };
+    expect(walkTo(router, walker, to)).toBe(true);
+    follow(walker, distance(from, to) / WALK_SPEED + 1);
+    expect(distance(walker, to)).toBeLessThan(0.01);
+  });
+
   it("walks to a door on the same bank", () => {
     const walker = createWalker(terrain);
     const door = TOWN.landmarks[0]!.door;
@@ -232,6 +240,7 @@ describe("router limits", () => {
     map: TOWN,
     walkable: stand,
     canStand: stand,
+    clearOfSolids: () => true,
   });
 
   it("returns no route when no ground is near", () => {

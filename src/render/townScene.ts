@@ -1,12 +1,18 @@
 import * as THREE from "three";
 import type { Box, Point } from "../logic/geometry";
-import { inRiver, type Landmark, type TownMap } from "../logic/townMap";
+import {
+  DOOR_GAP,
+  inRiver,
+  type Landmark,
+  type TownMap,
+} from "../logic/townMap";
 
 const OUTLINE = new THREE.MeshBasicMaterial({
   color: 0x3c2a4d,
   side: THREE.BackSide,
 });
 const OUTLINE_SCALE = 1.05;
+export const DECK_HEIGHT = 0.2;
 export const HOUSE_COLORS = [0xffd6e0, 0xd6f0ff, 0xfff3b8, 0xe2d4f5, 0xd4f5e0];
 const ROOF_COLORS = [0xe8907a, 0xb89be0, 0xf2b880];
 // Overhead marks sit above every roof. They use flat colors with no shading.
@@ -142,6 +148,23 @@ const LANDMARK_BUILDERS: Record<
   },
 };
 
+// The map gives the point where the character stands outside the door.
+function buildDoor(box: Box, door: Point, group: THREE.Group): void {
+  const a = Math.atan2(door.z - box.z, door.x - box.x);
+  const frame = {
+    x: door.x - DOOR_GAP * Math.cos(a),
+    z: door.z - DOOR_GAP * Math.sin(a),
+    a,
+    hu: 0.06,
+    hv: 0.86,
+  };
+  block(frame, 2.55, 0xfff3d6, group);
+  const panel = block({ ...frame, hu: 0.09, hv: 0.68 }, 2.35, 0x895473, group);
+  panel.name = "door";
+  const knob = outlined(new THREE.SphereGeometry(0.08, 6, 4), 0xffce69, panel);
+  knob.position.set(0.11, -0.1, 0.44);
+}
+
 function buildHouse(box: Box, index: number, group: THREE.Group): void {
   block(box, 3, HOUSE_COLORS[index % HOUSE_COLORS.length] as number, group);
   roof(box, 3, 2.2, ROOF_COLORS[index % ROOF_COLORS.length] as number, group);
@@ -222,16 +245,9 @@ function buildGround(map: TownMap): THREE.Group {
 
 function buildCrossings(map: TownMap, group: THREE.Group): void {
   map.crossings.forEach((crossing, i) => {
-    const deck = block(
-      crossing.deck,
-      0.2,
-      i === 0 ? 0xc9a27a : 0xbdb6c9,
-      group,
-    );
-    deck.position.y = 0.1;
+    block(crossing.deck, DECK_HEIGHT, i === 0 ? 0xc9a27a : 0xbdb6c9, group);
   });
-  const approach = block(map.castleApproach, 0.2, 0xb98b63, group);
-  approach.position.y = 0.1;
+  block(map.castleApproach, DECK_HEIGHT, 0xb98b63, group);
 }
 
 export function buildTownScene(map: TownMap): THREE.Group {
@@ -240,10 +256,14 @@ export function buildTownScene(map: TownMap): THREE.Group {
   buildCrossings(map, group);
   for (const landmark of map.landmarks) {
     LANDMARK_BUILDERS[landmark.id](landmark.parts, group);
+    buildDoor(landmark.parts[0]!, landmark.door, group);
   }
   map.sites
     .filter((site) => site.type === "house")
-    .forEach((site, i) => buildHouse(site.boundary, i, group));
+    .forEach((site, i) => {
+      buildHouse(site.boundary, i, group);
+      buildDoor(site.boundary, site.door, group);
+    });
   for (const pool of map.pools) {
     block(pool, 0.3, 0x5cc8e8, group);
   }

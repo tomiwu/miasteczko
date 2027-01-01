@@ -12,7 +12,7 @@ import { banksAt, buildRiver, type BankRow } from "./river";
 export const SCALE = 0.5;
 // The character is a circle. Its radius keeps it off walls and the river.
 export const CHARACTER_RADIUS = 0.45;
-const DOOR_GAP = 0.8;
+export const DOOR_GAP = 0.8;
 const STREET_HALF = 2.5;
 // Home sites stay this far from the two ends of each bridge, in metres.
 const BRIDGE_ENTRANCE = 10;
@@ -93,8 +93,8 @@ export interface TownMap {
   readonly spawnHeading: number;
 }
 
-function doorOf(box: Box, side: Side, gap = DOOR_GAP): Point {
-  return sidePoint(box, side, gap);
+function doorOf(box: Box, side: Side): Point {
+  return sidePoint(box, side, DOOR_GAP);
 }
 
 function landmark(
@@ -275,14 +275,15 @@ function buildMap(): TownMap {
   const castle = landmarks.find((l) => l.id === "castle") as Landmark;
   const approachSide = sideNormal(castle.parts[0] as Box, "S");
   const castleApproach: Box = {
-    x: castle.door.x + approachSide.x * 2,
-    z: castle.door.z + approachSide.z * 2,
+    x: castle.door.x + approachSide.x * (2 - DOOR_GAP),
+    z: castle.door.z + approachSide.z * (2 - DOOR_GAP),
     hu: 2,
     hv: 1.2,
     a: (castle.parts[0] as Box).a + Math.PI / 2,
   };
   const square = metres(90, -40, 60, 70, 25.5);
-  const park = metres(-285, -150, 90, 340, 0);
+  // Include the castle grounds. Keep the northeast corner west of the river.
+  const park = metres(-250, -185, 160, 270, 0);
   const beach = metres(-49, -332, 60, 10, -61);
   const pools = [
     metres(-84, -405, 24, 14, 0),
