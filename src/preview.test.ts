@@ -1,3 +1,4 @@
+import { DEFAULT_LOOK, HAIR_STYLES } from "./choices";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createPreview, fitDistance, TURN_STEP } from "./preview";
@@ -35,10 +36,17 @@ describe("createPreview", () => {
     const preview = createPreview(1280, 720);
     preview.turnBy(2);
     settle(preview);
-    preview.setLook({ name: "star", skin: "deep", eyes: "happy" });
+    preview.setLook({
+      ...DEFAULT_LOOK,
+      skin: "deep",
+      eyes: "happy",
+      hairStyle: "curls",
+    });
     expect(preview.yawDegrees()).toBe(90);
     const eyes = preview.character.getObjectByName("eyes");
     expect(eyes?.userData["style"]).toBe("happy");
+    const hair = preview.character.getObjectByName("hair");
+    expect(hair?.userData["style"]).toBe("curls");
     expect(preview.scene.getObjectByName("character")).toBe(preview.character);
   });
 
@@ -101,5 +109,88 @@ describe("createPreview", () => {
     const wide = preview.camera.position.z;
     preview.resize(400, 800);
     expect(preview.camera.position.z).toBeGreaterThan(wide);
+  });
+});
+
+interface FrontView {
+  // The share of chin and cheek samples that hair hides.
+  chinHidden: number;
+  cheeksHidden: number;
+  // The number of samples that show each part.
+  tail: number;
+  lowHair: number;
+  lowTies: number;
+}
+
+function isInside(node: THREE.Object3D, name: string): boolean {
+  for (let n: THREE.Object3D | null = node; n; n = n.parent) {
+    if (n.name === name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function share(list: boolean[]): number {
+  return list.filter(Boolean).length / list.length;
+}
+
+// Sends rays from the real camera. It finds what the player sees from the front.
+function frontView(style: string): FrontView {
+  const preview = createPreview(1280, 720);
+  preview.setLook({ ...DEFAULT_LOOK, hairStyle: style });
+  preview.scene.updateMatrixWorld(true);
+  const origin = preview.camera.position;
+  const ray = new THREE.Raycaster();
+  const chin: boolean[] = [];
+  const cheeks: boolean[] = [];
+  const seen = { tail: 0, lowHair: 0, lowTies: 0 };
+  for (let ix = -24; ix <= 24; ix += 1) {
+    for (let iy = 14; iy <= 62; iy += 1) {
+      const y = iy * 0.04;
+      const target = new THREE.Vector3(ix * 0.04, y, 0.4);
+      ray.set(origin, target.sub(origin).normalize());
+      const hits = ray.intersectObject(preview.character, true);
+      const first = hits[0]?.object;
+      if (!first) {
+        continue;
+      }
+      const hair = isInside(first, "hair");
+      const body = hits.find((h) => !isInside(h.object, "hair"))?.object;
+      if (body?.name === "head" && y < 1.4) {
+        chin.push(hair);
+      }
+      if (body?.name === "blush") {
+        cheeks.push(hair);
+      }
+      if (isInside(first, "ponytail")) {
+        seen.tail += 1;
+      }
+      if (hair && y < 1.1) {
+        seen[first.userData["hair"] ? "lowHair" : "lowTies"] += 1;
+      }
+    }
+  }
+  return { ...seen, chinHidden: share(chin), cheeksHidden: share(cheeks) };
+}
+
+describe("hair from the front", () => {
+  it.each(HAIR_STYLES.map((style) => style.id))(
+    "keeps the chin and the cheeks free with the style %s",
+    (style) => {
+      const view = frontView(style);
+      expect(view.chinHidden).toBeLessThan(0.15);
+      expect(view.cheeksHidden).toBe(0);
+    },
+  );
+
+  it("shows the ponytail", () => {
+    expect(frontView("ponytail").tail).toBeGreaterThan(25);
+  });
+
+  it("shows the braids and their ties in front of the arms", () => {
+    const view = frontView("braids");
+    expect(view.lowHair).toBeGreaterThan(20);
+    expect(view.lowTies).toBeGreaterThan(2);
   });
 });

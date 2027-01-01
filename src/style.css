@@ -216,3 +216,27 @@ body,
   color: #ffffff;
   font-size: 18px;
 }
+
+/* The hair choices sit on the left, under the back button. */
+.panel-hair {
+  top: 112px;
+  right: auto;
+  left: 24px;
+  align-items: flex-start;
+}
+
+.group-hairStyle .choice-row,
+.group-hairColor .choice-row {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+}
+
+.group-hairColor .choice-row {
+  grid-template-columns: repeat(4, auto);
+}
+
+.choice-hairColor .choice-face {
+  width: 44px;
+  height: 44px;
+  border: 2px solid #3c2a4d;
+}

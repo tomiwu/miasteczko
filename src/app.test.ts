@@ -123,11 +123,11 @@ describe("mountApp", () => {
 
     it("marks the default choices with a visible check mark", () => {
       mountApp(root, makeActions(turnBy));
-      for (const group of ["name", "skin", "eyes"]) {
+      for (const group of ["name", "skin", "eyes", "hairStyle", "hairColor"]) {
         expect(chosenIds(group)).toHaveLength(1);
       }
       const marks = [...document.querySelectorAll<HTMLElement>(".mark")];
-      expect(marks.filter((mark) => !mark.hidden)).toHaveLength(3);
+      expect(marks.filter((mark) => !mark.hidden)).toHaveLength(5);
       expect(marks[0]?.textContent).toBe(STRINGS.chosenIcon);
     });
 
@@ -172,6 +172,37 @@ describe("mountApp", () => {
       expect(
         document.getElementById("choice-name-star")?.textContent,
       ).toContain(STRINGS.names.star);
+    });
+
+    it("offers six hair styles and exactly eight hair colors", () => {
+      mountApp(root, makeActions(turnBy));
+      expect(document.querySelectorAll(".choice-hairStyle")).toHaveLength(6);
+      expect(document.querySelectorAll(".choice-hairColor")).toHaveLength(8);
+      expect(chosenIds("hairStyle")).toEqual(["choice-hairStyle-ponytail"]);
+      expect(chosenIds("hairColor")).toEqual(["choice-hairColor-pink"]);
+    });
+
+    it("changes hair style and color on their own", () => {
+      mountApp(root, makeActions(turnBy));
+      click("choice-hairColor-blue");
+      click("choice-hairStyle-braids");
+      expect(chosenIds("hairColor")).toEqual(["choice-hairColor-blue"]);
+      expect(chosenIds("hairStyle")).toEqual(["choice-hairStyle-braids"]);
+      click("choice-hairStyle-curls");
+      expect(chosenIds("hairColor")).toEqual(["choice-hairColor-blue"]);
+      expect(chosenIds("name")).toEqual(["choice-name-star"]);
+      expect(chosenIds("skin")).toEqual(["choice-skin-light"]);
+      expect(chosenIds("eyes")).toEqual(["choice-eyes-round"]);
+    });
+
+    it("labels hair choices in Polish and shows no price", () => {
+      mountApp(root, makeActions(turnBy));
+      const label = (id: string): string | null | undefined =>
+        document.getElementById(id)?.getAttribute("aria-label");
+      expect(label("choice-hairStyle-buns")).toBe(STRINGS.hairStyles.buns);
+      expect(label("choice-hairColor-mint")).toBe(STRINGS.hairColors.mint);
+      const panel = document.getElementById("hair-panel")?.textContent ?? "";
+      expect(panel).not.toMatch(/\d|zł|monet/i);
     });
 
     it("passes each click to the actions", () => {

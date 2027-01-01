@@ -16,6 +16,7 @@ describe("createDraft", () => {
     expect(draft.choose("eyes", "happy")).toBe(true);
     expect(draft.choose("eyes", "sparkle")).toBe(true);
     expect(draft.look()).toEqual({
+      ...DEFAULT_LOOK,
       name: "cloud",
       skin: "deep",
       eyes: "sparkle",

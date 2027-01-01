@@ -29,6 +29,13 @@ async function waitForYaw(page: Page, degrees: number): Promise<void> {
 
 // Reads the canvas pixels. The data stays in the browser to keep the test fast.
 async function grabPixels(page: Page): Promise<JSHandle<Uint8ClampedArray>> {
+  // Wait for two frames. The last choice must be drawn before the read.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => done())),
+      ),
+  );
   return page.locator("#viewport canvas").evaluateHandle((el) => {
     const source = el as HTMLCanvasElement;
     const copy = document.createElement("canvas");
@@ -111,8 +118,25 @@ test("opens the creator and turns the 3D character to the back", async ({
   expect(requests.filter((url) => new URL(url).origin !== origin)).toEqual([]);
 });
 
+const DEFAULT_CHOICES: Record<string, string> = {
+  name: "star",
+  skin: "light",
+  eyes: "round",
+  hairStyle: "ponytail",
+  hairColor: "pink",
+};
+
+// Checks the chosen options. A group that is not listed keeps its default.
 async function expectChosen(page: Page, ids: string[]): Promise<void> {
+  const chosen = { ...DEFAULT_CHOICES };
   for (const id of ids) {
+    const [, group, option] = id.split("-") as [string, string, string];
+    chosen[group] = option;
+  }
+  const all = Object.entries(chosen).map(
+    ([group, option]) => `choice-${group}-${option}`,
+  );
+  for (const id of all) {
     await expect(page.locator(`#${id}`)).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -121,9 +145,9 @@ async function expectChosen(page: Page, ids: string[]): Promise<void> {
     await expect(page.locator(`#${id} .mark`)).toBeVisible();
   }
   await expect(page.locator(".choice[aria-pressed='true']")).toHaveCount(
-    ids.length,
+    all.length,
   );
-  await expect(page.locator(".mark:visible")).toHaveCount(ids.length);
+  await expect(page.locator(".mark:visible")).toHaveCount(all.length);
 }
 
 test("changes the name, skin tone and eyes and keeps them after a turn", async ({
@@ -185,4 +209,107 @@ test("changes the name, skin tone and eyes and keeps them after a turn", async (
   const again = await grabPixels(page);
   expect(await differingShare(page, deep, again)).toBeLessThan(0.0005);
   expect(pageErrors).toEqual([]);
+});
+
+async function openCreator(page: Page): Promise<void> {
+  await page.goto("./", { waitUntil: "networkidle" });
+  await page.locator("#start-button").click();
+  await waitForYaw(page, 0);
+}
+
+// Turns the model half a circle with four steps.
+async function turnAround(page: Page, degrees: number): Promise<void> {
+  for (let i = 0; i < 4; i += 1) {
+    await page.locator("#turn-right").click();
+  }
+  await waitForYaw(page, degrees);
+}
+
+test("offers six hair styles and eight hair colors as large icons", async ({
+  page,
+}) => {
+  await openCreator(page);
+  await expect(page.locator(".choice-hairStyle")).toHaveCount(6);
+  await expect(page.locator(".choice-hairColor")).toHaveCount(8);
+  const buttons = page.locator(".choice-hairStyle, .choice-hairColor");
+  for (const button of await buttons.all()) {
+    await expectBigAndVisible(button);
+  }
+  await expectChosen(page, []);
+  // The creator must not show prices or coins.
+  await expect(page.locator("#creator-screen")).not.toContainText(
+    /\d|zł|monet/i,
+  );
+});
+
+// The ponytail is the start style. Each other style must differ from it.
+for (const style of ["bob", "waves", "buns", "braids", "curls"]) {
+  test(`shows the hair style ${style} from the front and the back`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await openCreator(page);
+    const startFront = await grabPixels(page);
+    await turnAround(page, 180);
+    const startBack = await grabPixels(page);
+    await turnAround(page, 0);
+
+    await page.locator(`#choice-hairStyle-${style}`).click();
+    await expectChosen(page, [`choice-hairStyle-${style}`]);
+    const front = await grabPixels(page);
+    await page.screenshot({ path: `test-results/hair-${style}-front.png` });
+    expect(await differingShare(page, startFront, front)).toBeGreaterThan(
+      0.002,
+    );
+    await turnAround(page, 180);
+    const back = await grabPixels(page);
+    await page.screenshot({ path: `test-results/hair-${style}-back.png` });
+    expect(await differingShare(page, startBack, back)).toBeGreaterThan(0.002);
+    expect(pageErrors).toEqual([]);
+  });
+}
+
+test("changes the hair color and keeps the style and the face", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await openCreator(page);
+  await page.locator("#choice-hairStyle-curls").click();
+  await page.locator("#choice-skin-warm").click();
+  await page.locator("#choice-eyes-sparkle").click();
+  await page.locator("#choice-name-cloud").click();
+  const before = await grabPixels(page);
+  await page.locator("#choice-hairColor-blue").click();
+  await page.screenshot({ path: "test-results/hair-curls-blue.png" });
+  expect(
+    await differingShare(page, before, await grabPixels(page)),
+  ).toBeGreaterThan(0.005);
+  await expectChosen(page, [
+    "choice-hairStyle-curls",
+    "choice-hairColor-blue",
+    "choice-skin-warm",
+    "choice-eyes-sparkle",
+    "choice-name-cloud",
+  ]);
+});
+
+test("does not stack hair models after repeated changes", async ({ page }) => {
+  test.setTimeout(60_000);
+  await openCreator(page);
+  await page.locator("#choice-hairStyle-braids").click();
+  const braids = await grabPixels(page);
+  const styles = ["bob", "waves", "buns", "curls", "ponytail", "braids"];
+  const colors = ["red", "mint", "black", "purple", "blonde", "pink"];
+  for (let round = 0; round < 3; round += 1) {
+    for (const [i, style] of styles.entries()) {
+      await page.locator(`#choice-hairStyle-${style}`).click();
+      await page.locator(`#choice-hairColor-${colors[i]}`).click();
+    }
+  }
+  // The same choices must give the same picture as before.
+  expect(
+    await differingShare(page, braids, await grabPixels(page)),
+  ).toBeLessThan(0.0005);
 });
