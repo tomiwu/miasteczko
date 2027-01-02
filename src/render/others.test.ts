@@ -92,7 +92,7 @@ describe("createOthers", () => {
     });
     // Each mesh is a draw call. The player has about 55. Ten townspeople with
     // that many make four times the draw calls of the whole town.
-    expect(meshes).toBeLessThanOrEqual(12);
+    expect(meshes).toBeLessThanOrEqual(16);
   });
 
   it("shows the waving hand next to the hair of every style", () => {
@@ -121,16 +121,26 @@ describe("createOthers", () => {
 
   it("swings the arms and hops while it walks", () => {
     const others = createOthers(() => 0);
-    const walking = entity({ animation: "walk" });
+    others.update([entity({ animation: "walk" })], 0, camera);
+    const walking = entity({ animation: "walk", x: 3.26 });
     others.update([walking], 0.1, camera);
     const body = others.group.children[0]!.children[0]!;
     const swing = arms(body).map((a) => a.rotation.x);
     expect(swing[0]).not.toBe(0);
     expect(swing[0]).toBeCloseTo(-swing[1]!);
     expect(body.position.y).toBeGreaterThan(0);
-    others.update([entity()], 0.1, camera);
+    // The swing stops in a short time, not in one frame.
+    others.update([entity()], 0.5, camera);
     expect(arms(body).every((a) => a.rotation.x === 0)).toBe(true);
     expect(body.position.y).toBe(0);
+  });
+
+  it("stands still when a wall stops the walk", () => {
+    const others = createOthers(() => 0);
+    others.update([entity({ animation: "walk" })], 0, camera);
+    others.update([entity({ animation: "walk" })], 0.1, camera);
+    const body = others.group.children[0]!.children[0]!;
+    expect(arms(body).every((a) => a.rotation.x === 0)).toBe(true);
   });
 
   it("lifts one arm to wave", () => {

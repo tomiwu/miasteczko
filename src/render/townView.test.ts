@@ -298,6 +298,50 @@ describe("town view play camera", () => {
   });
 });
 
+describe("town view walk cycle", () => {
+  const bodyHeights = (v: TownView, steps: number): number[] =>
+    Array.from({ length: steps }, () => {
+      v.step(1 / 60);
+      return v.character.position.y;
+    });
+
+  it("swings and bounces during a walk and stands still after it", () => {
+    const v = createTownView(1280, 720);
+    v.press("ArrowUp", true);
+    expect(Math.max(...bodyHeights(v, 30))).toBeGreaterThan(0.03);
+    expect(v.gait().swing).toBeGreaterThan(0.5);
+    v.press("ArrowUp", false);
+    bodyHeights(v, 30);
+    expect(v.gait().swing).toBe(0);
+    expect(Math.max(...bodyHeights(v, 30))).toBe(0);
+  });
+
+  it("stands still against a wall while the key is down", () => {
+    const v = createTownView(1280, 720);
+    v.press("ArrowUp", true);
+    bodyHeights(v, 1200);
+    expect(v.gait().swing).toBe(0);
+  });
+
+  it("stands still on the square and after a visit to a shop", () => {
+    const v = createTownView(1280, 720);
+    const walkAhead = (): void => {
+      v.press("ArrowUp", true);
+      bodyHeights(v, 10);
+      expect(v.gait().swing).toBeGreaterThan(0);
+    };
+    walkAhead();
+    v.toSquare();
+    expect(v.gait().swing).toBe(0);
+    walkAhead();
+    Object.assign(v.walker, buildShops(TOWN)[0]!.exit);
+    v.step(1 / 60);
+    expect(v.roomOpen()).toBe(true);
+    v.leaveRoom();
+    expect(v.gait().swing).toBe(0);
+  });
+});
+
 describe("town view overhead test view", () => {
   it("shows the marks only in the overhead view", () => {
     view.setOverhead(false);

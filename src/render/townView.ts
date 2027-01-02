@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { applyLook, createCharacter } from "../character";
 import type { Look } from "../choices";
+import { createGait, moveSpeed, stepGait, type Gait } from "../logic/gait";
 import { boxContains, strip, type Point } from "../logic/geometry";
 import type { OtherCharacter } from "../logic/otherCharacter";
 import { createRouter } from "../logic/path";
@@ -26,6 +27,7 @@ import {
   type Walker,
 } from "../logic/walker";
 import { createOthers } from "./others";
+import { applyGait } from "./pose";
 import { createShopPicker } from "./shopTargets";
 import {
   buildOverheadMarks,
@@ -58,6 +60,8 @@ export interface TownView {
   camera: THREE.PerspectiveCamera;
   walker: Walker;
   character: THREE.Group;
+  // The walk cycle of the character. The swing is zero when it stands.
+  gait(): Readonly<Gait>;
   // The townspeople. Each one is a generic character for the renderer.
   others(): readonly OtherCharacter[];
   // The ring on the end of a click route. It is hidden when there is no route.
@@ -143,6 +147,7 @@ export function createTownView(
   scene.add(marks);
   const character = createCharacter();
   scene.add(character);
+  let gait = createGait();
   const crowd = createCrowd(terrain, router);
   const heightAt = (p: Point): number =>
     onBridge(map, p) || boxContains(map.castleApproach, p) ? DECK_HEIGHT : 0;
@@ -192,9 +197,12 @@ export function createTownView(
     return walk(shop.exit, shop);
   };
   const placeCharacter = (): void => {
-    character.position.set(walker.x, heightAt(walker), walker.z);
-    shadow.position.copy(character.position).y += 0.09;
+    const ground = heightAt(walker);
+    character.position.set(walker.x, ground, walker.z);
     character.rotation.y = walker.heading;
+    applyGait(character, gait, ground);
+    // The shadow stays on the ground when the body bounces.
+    shadow.position.set(walker.x, ground + 0.09, walker.z);
   };
   // The camera follows the heading. It always looks over the shoulder.
   const placeCamera = (): void => {
@@ -249,6 +257,7 @@ export function createTownView(
     camera,
     walker,
     character,
+    gait: () => gait,
     others: () => crowd.people,
     target,
     press(key, down): void {
@@ -303,7 +312,13 @@ export function createTownView(
       if (doors.open()) {
         return;
       }
+      const from = { x: walker.x, z: walker.z };
       stepWalker(terrain, walker, controlsFrom(keys), deltaSeconds);
+      stepGait(
+        gait,
+        deltaSeconds,
+        moveSpeed(from, walker, walker.heading, deltaSeconds),
+      );
       crowd.step(deltaSeconds, walker);
       clock += deltaSeconds;
       place();
@@ -325,6 +340,7 @@ export function createTownView(
     },
     toSquare(): void {
       Object.assign(walker, createWalker(terrain));
+      gait = createGait();
       keys.clear();
       doors.reset();
       place();
@@ -349,6 +365,7 @@ export function createTownView(
         walker.heading = shop.exitHeading;
       }
       walker.route = [];
+      gait = createGait();
       keys.clear();
       place();
     },

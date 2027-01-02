@@ -3,15 +3,15 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 type ToonMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshToonMaterial>;
 
-// An arm moves on its own, so it stays a separate object.
-export function isArm(node: THREE.Object3D): boolean {
-  return node.userData["side"] !== undefined;
+// An arm or a leg moves on its own, so it stays a separate object.
+function isLimb(node: THREE.Object3D): boolean {
+  return (node.userData["side"] ?? node.userData["leg"]) !== undefined;
 }
 
-// Lists the meshes below a node. It does not go into an arm.
+// Lists the meshes below a node. It does not go into a limb.
 function fixedMeshes(node: THREE.Object3D): ToonMesh[] {
   return node.children
-    .filter((child) => !isArm(child))
+    .filter((child) => !isLimb(child))
     .flatMap((child) => [
       ...(child instanceof THREE.Mesh ? [child as ToonMesh] : []),
       ...fixedMeshes(child),
@@ -73,14 +73,13 @@ function mergeNode(root: THREE.Object3D): void {
 }
 
 // Joins the parts of a character that does not change its look.
-// It keeps the picture and returns the two arms. One figure has about 55 parts.
+// It keeps the picture, the arms and the legs. One figure has about 55 parts.
 // Without this step, ten townspeople add more than 500 draw calls.
-export function mergeFigure(body: THREE.Object3D): THREE.Object3D[] {
-  const arms: THREE.Object3D[] = [];
+export function mergeFigure(body: THREE.Object3D): void {
+  const limbs: THREE.Object3D[] = [];
   body.traverse((node) => {
-    if (isArm(node)) arms.push(node);
+    if (isLimb(node)) limbs.push(node);
   });
   body.updateMatrixWorld(true);
-  for (const node of [body, ...arms]) mergeNode(node);
-  return arms;
+  for (const node of [body, ...limbs]) mergeNode(node);
 }

@@ -58,6 +58,11 @@ export async function heading(page: Page): Promise<number> {
   return Number(await page.locator("#viewport").getAttribute("data-heading"));
 }
 
+// The size of the leg swing. It is zero when the character stands.
+export async function swing(page: Page): Promise<number> {
+  return Number(await page.locator("#viewport").getAttribute("data-swing"));
+}
+
 // The number of frames that the game has drawn. It does not depend on CI speed.
 export async function frames(page: Page): Promise<number> {
   return Number(await page.locator("#viewport").getAttribute("data-frame"));

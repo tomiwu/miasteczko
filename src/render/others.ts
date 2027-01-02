@@ -1,16 +1,16 @@
 import * as THREE from "three";
 import { createCharacter } from "../character";
 import type { Emote, OtherCharacter } from "../logic/otherCharacter";
+import { createGait, moveSpeed, stepGait, type Gait } from "../logic/gait";
 import type { Point } from "../logic/geometry";
+import { ARM_REST } from "../outfit";
 import { mergeFigure } from "./mergeFigure";
+import { applyGait } from "./pose";
 
 // The fog hides a figure beyond this distance. The renderer skips it.
 const DRAW_RANGE = 50;
 const BUBBLE_HEIGHT = 2.7;
 const BUBBLE_SIZE = 0.55;
-const STEP_RATE = 9;
-const SWING = 0.5;
-const HOP = 0.06;
 // The arm lifts to the side. A higher arm puts the hand inside the hair.
 const WAVE_ARM = 1.95;
 const WAVE_SWING = 0.3;
@@ -69,16 +69,20 @@ function buildBubble(emote: Emote): THREE.Group {
 interface Figure {
   readonly root: THREE.Group;
   readonly body: THREE.Group;
-  readonly arms: readonly THREE.Object3D[];
   readonly bubbles: Readonly<Record<Emote, THREE.Object3D>>;
-  // A start offset. Two townspeople do not step in time.
-  readonly phase: number;
+  readonly gait: Gait;
+  // The place and the game time of the last update. They give the speed.
+  last: Point & { time: number };
 }
 
-function buildFigure(entity: OtherCharacter, index: number): Figure {
+function buildFigure(
+  entity: OtherCharacter,
+  index: number,
+  time: number,
+): Figure {
   const root = new THREE.Group();
   const body = createCharacter(entity.look);
-  const arms = mergeFigure(body);
+  mergeFigure(body);
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.72, 16).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
@@ -97,20 +101,39 @@ function buildFigure(entity: OtherCharacter, index: number): Figure {
     bubble.visible = false;
   }
   root.add(body, shadow, ...Object.values(bubbles));
-  return { root, body, arms, bubbles, phase: index * 1.7 };
+  // A start offset. Two townspeople do not breathe in time.
+  const gait = createGait(index * 1.7);
+  return {
+    root,
+    body,
+    bubbles,
+    gait,
+    last: { x: entity.x, z: entity.z, time },
+  };
 }
 
-// Moves the arms. Walking swings them. A wave lifts the right one.
-function poseArms(figure: Figure, entity: OtherCharacter, time: number): void {
-  const swing = Math.sin(time * STEP_RATE + figure.phase);
-  for (const arm of figure.arms) {
-    const side = arm.userData["side"] as number;
-    const raised = entity.animation === "wave" && side > 0;
-    arm.rotation.x = entity.animation === "walk" ? swing * side * SWING : 0;
-    arm.rotation.z = raised
+// Walks like the player. The distance since the last update gives the speed.
+function walk(figure: Figure, entity: OtherCharacter, time: number): void {
+  const { gait, last } = figure;
+  const dt = time - last.time;
+  const speed =
+    entity.animation === "walk"
+      ? moveSpeed(last, entity, entity.heading, dt)
+      : 0;
+  stepGait(gait, dt, speed);
+  figure.last = { x: entity.x, z: entity.z, time };
+  applyGait(figure.body, gait);
+}
+
+// A wave lifts the right arm. Without a wave, the arm hangs again.
+function wave(figure: Figure, entity: OtherCharacter, time: number): void {
+  const arm = figure.body
+    .getObjectByName("outfit")!
+    .children.find((c) => c.userData["side"] === 1)!;
+  arm.rotation.z =
+    entity.animation === "wave"
       ? WAVE_ARM + Math.sin(time * WAVE_RATE) * WAVE_SWING
-      : side * 0.42;
-  }
+      : ARM_REST;
 }
 
 export interface Others {
@@ -127,10 +150,10 @@ export interface Others {
 export function createOthers(heightAt: (p: Point) => number): Others {
   const group = new THREE.Group();
   const figures = new Map<string, Figure>();
-  const figureOf = (entity: OtherCharacter): Figure => {
+  const figureOf = (entity: OtherCharacter, time: number): Figure => {
     let figure = figures.get(entity.id);
     if (!figure) {
-      figure = buildFigure(entity, figures.size);
+      figure = buildFigure(entity, figures.size, time);
       figures.set(entity.id, figure);
       group.add(figure.root);
     }
@@ -140,17 +163,13 @@ export function createOthers(heightAt: (p: Point) => number): Others {
     group,
     update(entities, time, camera): void {
       for (const entity of entities) {
-        const figure = figureOf(entity);
+        const figure = figureOf(entity, time);
         figure.root.position.set(entity.x, heightAt(entity), entity.z);
         figure.root.visible =
           figure.root.position.distanceTo(camera.position) < DRAW_RANGE;
         figure.body.rotation.y = entity.heading;
-        const hop =
-          entity.animation === "walk"
-            ? Math.abs(Math.sin(time * STEP_RATE + figure.phase)) * HOP
-            : 0;
-        figure.body.position.y = hop;
-        poseArms(figure, entity, time);
+        walk(figure, entity, time);
+        wave(figure, entity, time);
         for (const [emote, bubble] of Object.entries(figure.bubbles)) {
           bubble.visible = emote === entity.emote;
           bubble.quaternion.copy(camera.quaternion);

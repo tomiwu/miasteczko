@@ -235,6 +235,13 @@ This change has no buy control. A later change adds it.
 Both controls use the same terrain check, so the character stays out of the river.
 The play camera stays behind the character.
 
+`src/logic/gait.ts` holds the walk cycle of the player and the townspeople.
+The distance of each move and the game time give the speed. The frame rate has no effect.
+A faster walk has quicker and longer steps, so the feet follow the ground.
+Each arm swings against its leg, and the body bounces once for each step.
+When the character stops or pushes against a wall, the legs stop and the body shows a small breath.
+`src/render/pose.ts` puts this pose on the 3D model. Each outfit has two legs that turn at the hip.
+
 Open `/miasteczko/?view=overhead` for the overhead test view.
 It marks houses and plots with two colors.
 It also marks the route from the market square to each door.
@@ -310,9 +317,12 @@ The townsperson waves again only after 20 seconds.
 Unit tests in `src/logic/townsfolk.test.ts` check the look, the seed, the waypoints, the waves and the space between bodies.
 The browser test `e2e/townspeople.spec.ts` checks that townspeople move and stay on free ground.
 The town draws only the townspeople within the fog distance, to keep the frame rate high.
-`src/render/mergeFigure.ts` joins the parts of each townsperson, so one figure needs about 10 draw calls and not 55.
+`src/render/mergeFigure.ts` joins the parts of each townsperson. It keeps the arms and the legs separate, because they move.
+One figure needs about 12 draw calls and not 55.
 
 ### Townspeople frame rate check, 2 January 2027
+
+This check is older than the separate legs. They add up to 4 draw calls for each townsperson in view.
 
 The local release ran in Chrome at 1280 × 720 CSS pixels on SwiftShader, four times for each version.
 The table shows the mean of the median frame rates.

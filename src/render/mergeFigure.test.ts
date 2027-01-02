@@ -41,11 +41,11 @@ describe("mergeFigure", () => {
       const look = { ...DEFAULT_LOOK, outfit: outfit.id, hairStyle };
       const before = new THREE.Box3().setFromObject(createCharacter(look));
       const body = createCharacter(look);
-      expect(mergeFigure(body)).toHaveLength(2);
+      mergeFigure(body);
       const after = new THREE.Box3().setFromObject(body);
       expect(after.min.distanceTo(before.min)).toBeLessThan(0.02);
       expect(after.max.distanceTo(before.max)).toBeLessThan(0.02);
-      expect(meshes(body).length).toBeLessThanOrEqual(7);
+      expect(meshes(body).length).toBeLessThanOrEqual(11);
     });
   });
 
