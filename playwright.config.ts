@@ -4,7 +4,10 @@ const executablePath = process.env.CHROME_PATH || undefined;
 
 export default defineConfig({
   testDir: "e2e",
-  timeout: 30_000,
+  // The game draws about 10 frames per second with software GL, and fewer on a
+  // busy runner. Game state follows the frames, so the waits must be long.
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
   retries: 0,
   reporter: "list",
   use: {

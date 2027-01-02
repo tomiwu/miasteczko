@@ -318,7 +318,6 @@ for (const style of ["bob", "waves", "buns", "braids", "curls"]) {
   test(`shows the hair style ${style} from the front and the back`, async ({
     page,
   }) => {
-    test.setTimeout(60_000);
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await openCreator(page);
@@ -345,7 +344,6 @@ for (const style of ["bob", "waves", "buns", "braids", "curls"]) {
 test("changes the hair color and keeps the style and the face", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
   await openCreator(page);
   await page.locator("#choice-hairStyle-curls").click();
   await page.locator("#choice-skin-warm").click();
@@ -367,7 +365,6 @@ test("changes the hair color and keeps the style and the face", async ({
 });
 
 test("does not stack hair models after repeated changes", async ({ page }) => {
-  test.setTimeout(60_000);
   await openCreator(page);
   await page.locator("#choice-hairStyle-braids").click();
   const braids = await grabPixels(page);

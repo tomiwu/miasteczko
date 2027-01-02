@@ -54,7 +54,7 @@ for (const shop of buildShops(TOWN)) {
     await expect(page.locator(".shop-tag")).toHaveCount(2);
 
     await page.mouse.click(...screenOf(shop.exit));
-    await expect(room).toBeVisible({ timeout: 20_000 });
+    await expect(room).toBeVisible({ timeout: 45_000 });
     await expect(page.locator("#room-screen")).toHaveAttribute(
       "data-shop",
       shop.id,
@@ -90,12 +90,12 @@ for (const shop of buildShops(TOWN)) {
           const [x, z] = await position(page);
           return Math.hypot(x - shop.exit.x, z - shop.exit.z);
         },
-        { timeout: 20_000 },
+        { timeout: 45_000 },
       )
       .toBeGreaterThan(TRIGGER_RADIUS * 3);
     await expect(room).toBeHidden();
     await page.mouse.click(...screenOf(shop.exit));
-    await expect(room).toBeVisible({ timeout: 20_000 });
+    await expect(room).toBeVisible({ timeout: 45_000 });
     await page.locator("#room-exit").click();
     await expect(room).toBeHidden();
     expect(problems).toEqual([]);
@@ -119,7 +119,7 @@ test("a click on a wall or a control does not open a room", async ({
         last = now;
         return moved;
       },
-      { timeout: 20_000, intervals: [500] },
+      { timeout: 45_000, intervals: [500] },
     )
     .toBe(0);
   await expect(page.locator("#room-screen")).toBeHidden();

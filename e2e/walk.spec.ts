@@ -20,7 +20,7 @@ async function slowFrames(page: Page, delay: number): Promise<void> {
 }
 
 // Movement depends on rendered frames. Wait for a state, not for a fixed time.
-test.describe.configure({ timeout: 60_000 });
+test.describe.configure({ timeout: 150_000 });
 
 test("turns with the arrow keys and stops the turn on release", async ({
   page,
@@ -34,7 +34,7 @@ test("turns with the arrow keys and stops the turn on release", async ({
   try {
     await expect
       .poll(async () => (await heading(page)) - startHeading, {
-        timeout: 40_000,
+        timeout: 60_000,
       })
       .toBeGreaterThan(0.5);
   } finally {
@@ -85,7 +85,7 @@ for (const delay of [0, 300]) {
             }
             return frame - since >= 30;
           },
-          { timeout: 50_000 },
+          { timeout: 120_000 },
         )
         .toBe(true);
       // The key is still down. The object holds the character.
@@ -134,7 +134,7 @@ test("walks with a click: target, arrival, cancel and controls", async ({
     }),
     contentType: "image/png",
   });
-  await expect.poll(() => target(page), { timeout: 40_000 }).toBeNull();
+  await expect.poll(() => target(page), { timeout: 60_000 }).toBeNull();
   // Both values have one decimal. The error is at most 0.1 for each.
   const arrived = await position(page);
   expect(Math.hypot(arrived[0] - goal[0], arrived[1] - goal[1])).toBeLessThan(
