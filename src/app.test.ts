@@ -23,6 +23,8 @@ function makeActions(
     coins: () => draft.confirmed()?.coins ?? 0,
     warning: () => undefined,
     resetSave: () => undefined,
+    muted: () => false,
+    toggleMute: () => true,
     choose(category, id) {
       draft.choose(category, id);
       return draft.look();
@@ -469,5 +471,35 @@ describe("coin balance, saved character and save warning", () => {
     click("reset-button");
     expect(resetSave).toHaveBeenCalledTimes(1);
     expect(warning().hidden).toBe(true);
+  });
+
+  it("keeps one mute button on every screen and shows its state", () => {
+    let muted = true;
+    const toggleMute = vi.fn(() => (muted = !muted));
+    const app = mountApp(document.getElementById("app") as HTMLElement, {
+      ...makeActions(vi.fn()),
+      muted: () => muted,
+      toggleMute,
+    });
+    const button = document.getElementById("mute-button") as HTMLElement;
+    const hud = document.getElementById("hud") as HTMLElement;
+    expect(document.querySelectorAll("#mute-button")).toHaveLength(1);
+    expect(hud.hidden).toBe(false);
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(button.getAttribute("aria-label")).toBe(STRINGS.musicOff);
+    expect(button.textContent).toContain(STRINGS.musicOffIcon);
+    click("mute-button");
+    expect(toggleMute).toHaveBeenCalledTimes(1);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.getAttribute("aria-label")).toBe(STRINGS.musicOn);
+    expect(button.textContent).toContain(STRINGS.musicOnIcon);
+    for (const screen of ["title", "creator", "outfit", "confirmed", "town"]) {
+      app.show(screen as never);
+      expect(hud.contains(button)).toBe(true);
+      expect(button.hidden).toBe(false);
+    }
+    app.openRoom("salon");
+    expect(button.hidden).toBe(false);
+    expect(toggleMute).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { createMusic, createWebPlayer } from "./audio/music";
+import { SAMPLE_RATE, renderLoop } from "./audio/loop";
 import { mountApp, type AppHandle } from "./app";
 import { createDraft } from "./draft";
 import { createPreview } from "./preview";
@@ -27,6 +29,14 @@ if (root && viewport) {
   // A saved character comes back. The town always starts on the square.
   const store = createSaveStore(browserStorage());
   const draft = createDraft(store.load());
+  // The music starts at the first input. The mute setting has its own key.
+  const music = createMusic(
+    createWebPlayer(window.AudioContext, renderLoop, SAMPLE_RATE),
+    browserStorage(),
+  );
+  for (const type of ["pointerdown", "keydown"]) {
+    document.addEventListener(type, () => music.unlock(), { once: true });
+  }
   preview.setLook(draft.look());
   // The town builds on the first visit. The title screen opens faster.
   let town: TownView | undefined;
@@ -47,6 +57,11 @@ if (root && viewport) {
     coins: () => draft.confirmed()?.coins ?? 0,
     warning: () => store.warning(),
     resetSave: () => store.reset(),
+    muted: () => music.muted(),
+    toggleMute() {
+      music.setMuted(!music.muted());
+      return music.muted();
+    },
     enterTown() {
       const character = draft.confirmed();
       if (!character) return;

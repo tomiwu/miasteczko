@@ -8,6 +8,8 @@ export interface Hud {
   showCoins(coins: number | undefined): void;
   // Shows a warning icon and a short text. Undefined hides it.
   showWarning(warning: Warning | undefined): void;
+  // Shows the state of the mute button.
+  showMuted(muted: boolean): void;
 }
 
 function paintReset(button: HTMLButtonElement, armed: boolean): void {
@@ -40,9 +42,31 @@ function buildCoinBalance(): {
   };
 }
 
+// One button for every screen. The icon shows the state without sound.
+function buildMuteButton(onToggle: () => void): {
+  node: HTMLButtonElement;
+  show: (muted: boolean) => void;
+} {
+  const node = iconButton("mute-button", "", "", onToggle);
+  node.classList.add("control-mute");
+  const icon = node.querySelector(".icon") as HTMLElement;
+  return {
+    node,
+    show(muted) {
+      icon.textContent = muted ? STRINGS.musicOffIcon : STRINGS.musicOnIcon;
+      node.setAttribute(
+        "aria-label",
+        muted ? STRINGS.musicOff : STRINGS.musicOn,
+      );
+      node.setAttribute("aria-pressed", String(muted));
+    },
+  };
+}
+
 // The reset needs two clicks. The first click asks "Na pewno?".
-export function buildHud(onReset: () => void): Hud {
+export function buildHud(onReset: () => void, onMute: () => void): Hud {
   const node = element("div", "hud", "hud");
+  const mute = buildMuteButton(onMute);
   const balance = buildCoinBalance();
   const warning = element("div", "save-warning", "save-warning");
   warning.setAttribute("role", "status");
@@ -64,10 +88,11 @@ export function buildHud(onReset: () => void): Hud {
     STRINGS.reset,
   );
   warning.append(text, reset);
-  node.append(balance.node, warning);
+  node.append(balance.node, warning, mute.node);
   return {
     node,
     showCoins: balance.show,
+    showMuted: mute.show,
     showWarning(kind) {
       armed = false;
       paintReset(reset, armed);
