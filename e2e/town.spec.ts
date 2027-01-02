@@ -1,3 +1,4 @@
+import { WALK_WAIT } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { TOWN } from "../src/logic/townMap";
 
@@ -76,7 +77,7 @@ test("starts on the market square and walks with the arrow keys and a click", as
           const current = await position(page);
           return Math.hypot(current[0] - start[0], current[1] - start[1]);
         },
-        { timeout: 30_000 },
+        { timeout: WALK_WAIT },
       )
       .toBeGreaterThan(2);
   } finally {
@@ -104,7 +105,7 @@ test("starts on the market square and walks with the arrow keys and a click", as
         const current = await position(page);
         return Math.hypot(current[0] - afterBlur[0], current[1] - afterBlur[1]);
       },
-      { timeout: 30_000 },
+      { timeout: WALK_WAIT },
     )
     .toBeGreaterThan(2);
   const afterClick = await position(page);

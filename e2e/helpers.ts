@@ -1,5 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 
+// Waits for game state. The game draws few frames on a slow runner, and state
+// follows the frames. Use these names. Do not type a number in a test wait: the
+// lint rule in eslint.config.js rejects it.
+export const WALK_WAIT = 60_000;
+export const ROOM_WAIT = 45_000;
+export const OBSTACLE_WAIT = 120_000;
+export const OBSTACLE_TEST_TIME = OBSTACLE_WAIT + 30_000;
+
 // Makes a character, opens the town and collects page problems.
 export async function openTown(page: Page): Promise<string[]> {
   const problems: string[] = [];
