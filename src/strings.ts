@@ -19,6 +19,13 @@ export const STRINGS = {
     dress: { icon: "👗", label: "Sukienka" },
     overalls: { icon: "👖", label: "Ogrodniczki" },
   },
+  // The four outfits that only the shop sells.
+  extraOutfits: {
+    stripes: { icon: "🎽", label: "Koszulka w paski" },
+    hoodie: { icon: "🧢", label: "Bluza z kapturem" },
+    plaid: { icon: "🔲", label: "Spódnica w kratkę" },
+    raincoat: { icon: "☔", label: "Żółty płaszcz" },
+  },
   confirm: "Gotowe",
   toTown: "Do miasta",
   toTownIcon: "➜",
@@ -29,8 +36,12 @@ export const STRINGS = {
     salon: { icon: "✂", kind: "Fryzjer", name: "Kokardka" },
     clothes: { icon: "👕", kind: "Sklep z ubraniami", name: "Kolorowa Szafa" },
   },
-  roomSceneLabel: "Wnętrze sklepu",
   mirrorSceneLabel: "Lustro w salonie",
+  wardrobeSceneLabel: "Przymierzalnia w sklepie",
+  wardrobe: {
+    owned: "Masz to",
+    ownedIcon: "♥",
+  },
   mirror: {
     cancel: "Anuluj",
     cancelIcon: "✕",

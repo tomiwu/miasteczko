@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { OUTFITS, pick } from "./choices";
+import { SHOP_OUTFITS, pick } from "./choices";
 import { disposeTree, outlined, part, profile, type Vec3 } from "./parts";
 
 const WHITE = 0xfffaf3;
@@ -159,10 +159,104 @@ function overalls() {
   return suit;
 }
 
-const styles = { sweater, sports, dress, overalls };
+// A band around the torso. The torso is wider at the bottom.
+function band(suit: THREE.Group, color: number, y: number, height = 0.05) {
+  const width = 0.306 - (y - 0.714) * 0.193 + 0.012;
+  const ring = tube(color, width, width, height, y);
+  ring.scale.z = 0.78;
+  suit.add(ring);
+}
+
+// Bare legs. The skin tone colors them.
+function legs(suit: THREE.Group, top: number) {
+  for (const x of [-0.145, 0.145]) {
+    const leg = tube(WHITE, 0.098, 0.07, top - 0.13, (top + 0.13) / 2, x);
+    leg.userData["skin"] = true;
+    suit.add(leg);
+  }
+}
+
+// The hood lies around the neck.
+function hood(suit: THREE.Group, color: number) {
+  const ring = part(
+    new THREE.TorusGeometry(0.17, 0.06, 4, 8),
+    color,
+    [0, 1.14, -0.04],
+  );
+  ring.rotation.x = Math.PI / 2;
+  suit.add(outlined(ring));
+}
+
+// Pattern: pink stripes on the shirt. Shape: short blue trousers.
+function stripes() {
+  const suit = base(0xfff4e0, 0x6f8fd6, true);
+  for (const y of [0.78, 0.9, 1.02]) {
+    band(suit, 0xf58fa8, y);
+  }
+  legs(suit, 0.5);
+  for (const x of [-0.145, 0.145]) {
+    suit.add(outlined(tube(0x6f8fd6, 0.139, 0.125, 0.26, 0.52, x), 1.04));
+  }
+  return suit;
+}
+
+// Shape: a hood and a pocket on a wide sweatshirt.
+function hoodie() {
+  const suit = base(0x8fd0f0);
+  hood(suit, 0x6fb7dc);
+  suit.add(patch(0x6fb7dc, [0.26, 0.1, 0.03], [0, 0.78, 0.216]));
+  jeans(suit, 0x6d7fb8, 0x556699, 0x6fb7dc);
+  return suit;
+}
+
+// Pattern: a short skirt with two colors of check bands.
+function plaid() {
+  const suit = base(0xfff0f4, 0x7c5a9e, true);
+  const skirt = tube(0xe87a90, 0.25, 0.37, 0.3, 0.55);
+  skirt.scale.z = 0.8;
+  suit.add(outlined(skirt));
+  for (const [y, color] of [
+    [0.6, 0xb8506a],
+    [0.5, 0xffffff],
+    [0.42, 0xb8506a],
+  ] as const) {
+    const width = 0.25 + (0.7 - y) * 0.4 + 0.01;
+    const ring = tube(color, width, width, 0.035, y);
+    ring.scale.z = 0.8;
+    suit.add(ring);
+  }
+  legs(suit, 0.4);
+  return suit;
+}
+
+// Shape: a long yellow coat with buttons and a hood.
+function raincoat() {
+  const suit = base(0xffd84d, 0x3b6ea8);
+  const coat = tube(0xffd84d, 0.3, 0.4, 0.5, 0.45);
+  coat.scale.z = 0.8;
+  suit.add(outlined(coat));
+  hood(suit, 0xf2c230);
+  for (const y of [0.6, 0.45, 0.3]) {
+    const z = (0.3 + (0.7 - y) * 0.2) * 0.8 + 0.01;
+    suit.add(part(new THREE.SphereGeometry(0.03, 6, 4), 0x3b6ea8, [0, y, z]));
+  }
+  legs(suit, 0.2);
+  return suit;
+}
+
+const styles = {
+  sweater,
+  sports,
+  dress,
+  overalls,
+  stripes,
+  hoodie,
+  plaid,
+  raincoat,
+};
 
 export function setOutfit(character: THREE.Group, id: string): void {
-  const style = pick(OUTFITS, id).id;
+  const style = pick(SHOP_OUTFITS, id).id;
   const old = character.getObjectByName("outfit");
   if (old?.userData["style"] === style) return;
   if (old) {

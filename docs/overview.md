@@ -58,6 +58,25 @@ It also checks a double click, a free owned style and a reload.
 It compares the hair in the mirror with the hair of the town character.
 After deployment, check the mirror on the live site and record the result.
 
+### Fitting room
+
+The clothes shop opens a fitting room. It shows the confirmed character first, in the 3D preview.
+The player can try eight outfits: the four start outfits and four extra outfits.
+The extra outfits are a striped shirt with short trousers, a hoodie, a check skirt and a yellow coat.
+Each one has its own shape or pattern.
+Every outfit button shows a heart when the player owns the outfit, or a price of 4 coins when the player does not.
+The note under the mirror shows the name of the outfit with the same heart or price.
+
+A preview changes only the 3D character. It never changes the balance or the save.
+The confirm button wears an owned outfit for free and keeps it in the town and in the save.
+An outfit for sale stays a preview and the confirm button stays locked. Buying comes in a later issue.
+The cancel button and the exit button drop an unfinished preview. They are free.
+The rules are in `src/logic/wardrobe.ts`. The price uses the shared rule in `src/logic/purchase.ts`.
+The creator offers the four start outfits only, so a new character never starts in an extra outfit.
+The `e2e/wardrobe.spec.ts` test previews all eight outfits and checks that the balance stays the same.
+It captures the shop view, wears an owned outfit and checks the town after a reload.
+After deployment, check the fitting room on the live site and record the result.
+
 ### Sound
 
 The game makes one calm music loop in code. It uses no audio file and no network.

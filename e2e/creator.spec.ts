@@ -232,7 +232,7 @@ test("tries four outfits, goes back, changes the eyes and confirms all six choic
   for (const id of choices) await page.locator(`#${id}`).click();
   await expectBigAndVisible(page.locator("#outfit-button"));
   await page.locator("#outfit-button").click();
-  await expect(page.locator(".choice-outfit")).toHaveCount(4);
+  await expect(page.locator("#outfit-screen .choice-outfit")).toHaveCount(4);
   await expect(page.locator("#outfit-screen")).not.toContainText(
     /\d|zł|monet/i,
   );
