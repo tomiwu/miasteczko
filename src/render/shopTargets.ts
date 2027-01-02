@@ -47,7 +47,8 @@ export function createShopPicker(
   const gapTo = (ray: THREE.Raycaster, object: THREE.Object3D): number =>
     ray.intersectObject(object)[0]?.distance ?? Infinity;
   const inFront = (ray: THREE.Raycaster, { box, building }: ShopTarget) => {
-    const gap = gapTo(ray, box);
+    // From inside the margin, the ray misses the front faces of the box.
+    const gap = Math.min(gapTo(ray, box), gapTo(ray, building));
     return (
       gap < Infinity &&
       !town.children.some(

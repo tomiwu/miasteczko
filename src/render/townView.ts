@@ -179,7 +179,9 @@ export function createTownView(
       target.position.set(goal.x, heightAt(goal) + TARGET_LIFT, goal.z);
     }
   };
-  const walk = (goal: Point): boolean => {
+  let destination: Shop | undefined;
+  const walk = (goal: Point, shop?: Shop): boolean => {
+    destination = shop;
     const walks = walkTo(router, walker, goal);
     placeTarget();
     return walks;
@@ -187,7 +189,7 @@ export function createTownView(
   // The player can stand at the locked door after a visit. Open it again.
   const walkToDoor = (shop: Shop): boolean => {
     doors.unlock(shop);
-    return walk(shop.exit);
+    return walk(shop.exit, shop);
   };
   const placeCharacter = (): void => {
     character.position.set(walker.x, heightAt(walker), walker.z);
@@ -262,8 +264,11 @@ export function createTownView(
         return false;
       }
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
-      // The fog hides a shop that is farther away.
-      raycaster.far = camera.far;
+      // The camera measures depth. A ray near the edge travels farther.
+      const forward = camera.getWorldDirection(new THREE.Vector3());
+      const depth = raycaster.ray.direction.dot(forward);
+      raycaster.near = camera.near / depth;
+      raycaster.far = camera.far / depth;
       const shop = pickShop(raycaster);
       if (shop) {
         return walkToDoor(shop);
@@ -302,7 +307,10 @@ export function createTownView(
       crowd.step(deltaSeconds, walker);
       clock += deltaSeconds;
       place();
-      const entered = doors.update(walker);
+      const entered = doors.update(
+        walker,
+        walker.route.length ? destination : undefined,
+      );
       if (entered) {
         // The room opens once. The walk stops with it.
         keys.clear();

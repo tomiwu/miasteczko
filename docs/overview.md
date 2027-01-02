@@ -267,6 +267,7 @@ A wall keeps the character farther away, so a wall cannot open a room.
 A click only sets a route. Only a walk into the door opens a room.
 The shop buttons in the top right corner set a route to the shop door.
 A click on a shop building or its sign does the same.
+Other shop doors stay closed along this route.
 `src/render/shopTargets.ts` makes the click box 1 unit larger than the building on each side.
 A shop that the camera view hides, or that is behind a different building, gets no click.
 

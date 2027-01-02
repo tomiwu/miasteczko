@@ -9,6 +9,8 @@ import { createTownView } from "../src/render/townView";
 const WIDTH = 1280;
 const HEIGHT = 720;
 
+test.use({ hasTouch: true });
+
 async function openTown(page: Page): Promise<string[]> {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
@@ -169,11 +171,12 @@ for (const shop of buildShops(TOWN)) {
     await expect(room).toBeVisible({ timeout: ROOM_WAIT });
     await expect(room).toHaveAttribute("data-shop", shop.id);
 
-    // The same button opens the shop again at its door.
+    // A tap on the icon opens the same shop again at its door.
     await page.locator("#room-exit").click();
     await expect(room).toBeHidden();
-    await button.click();
+    await button.locator(".icon").tap();
     await expect(room).toBeVisible({ timeout: ROOM_WAIT });
+    await expect(room).toHaveAttribute("data-shop", shop.id);
     expect(problems).toEqual([]);
   });
 

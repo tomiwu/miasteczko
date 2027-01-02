@@ -498,6 +498,44 @@ describe("town view walk to a shop", () => {
     expect(opened).toEqual(["salon", "salon", "clothes"]);
   });
 
+  it("passes the salon door on the way to the clothes shop", () => {
+    const { v, opened, run } = setUp();
+    Object.assign(v.walker, { x: 26, z: -6 });
+    expect(createTerrain(TOWN).canStand(v.walker)).toBe(true);
+    expect(distance(v.walker, shops[0]!.exit)).toBeGreaterThan(TRIGGER_RADIUS);
+    expect(v.walkToShop("clothes")).toBe(true);
+    run(10);
+    expect(opened).toEqual(["clothes"]);
+  });
+
+  it("accepts a click on a visible shop near the edge of the view", () => {
+    const { v } = setUp();
+    const shop = shops[1]!;
+    const sign = v.scene.getObjectByName(`sign-${shop.id}`)!.position;
+    const heading = Math.atan2(sign.x + 4, sign.z - 23) + 0.9;
+    Object.assign(v.walker, { x: -4, z: 23, heading });
+    v.step(0);
+    const ndc = sign.clone().project(v.camera);
+    expect(ndc.x).toBeLessThan(1);
+    expect(ndc.z).toBeLessThan(1);
+    expect(sign.distanceTo(v.camera.position)).toBeGreaterThan(v.camera.far);
+    expect(v.click(ndc.x, ndc.y)).toBe(true);
+    expect(v.walker.route.at(-1)).toEqual(shop.exit);
+  });
+
+  it("accepts a click on the roof from inside the click margin", () => {
+    const { v } = setUp();
+    Object.assign(v.walker, { x: 14, z: -6, heading: -Math.PI / 2 });
+    v.step(0);
+    const salon = shops[0]!;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(-0.95, 0), v.camera);
+    const hit = ray.intersectObject(v.scene).find((h) => visible(h.object));
+    expect(hit?.object.name).toBe(salon.site.id);
+    expect(v.click(-0.95, 0)).toBe(true);
+    expect(v.walker.route.at(-1)).toEqual(salon.exit);
+  });
+
   it.each(shops)("walks to the $id door from its walls and sign", (shop) => {
     const { v, face, clickAt } = setUp();
     const { boundary } = shop.site;
