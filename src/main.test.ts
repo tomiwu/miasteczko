@@ -65,6 +65,10 @@ it("starts each town visit on the square and sends input to the active scene", a
   window.dispatchEvent(new Event("resize"));
   frame(200);
   expect(position()).toBe(square);
+  // The browser test compares these with walls. They must be exact.
+  expect(viewport.dataset["crowd"]!.split(";")).toEqual(
+    made!.others().map((o) => `${o.x},${o.z}`),
+  );
   expect(made!.character.getObjectByName("outfit")?.userData["style"]).toBe(
     "overalls",
   );

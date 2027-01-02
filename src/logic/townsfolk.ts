@@ -32,7 +32,9 @@ export const WAVE_RANGE = 5;
 export const WAVE_TIME = 3;
 export const WAVE_COOLDOWN = 20;
 // A townsperson keeps this far from the player and from other townspeople.
-export const PERSONAL_SPACE = CHARACTER_RADIUS * 2 + 0.3;
+const PERSONAL_SPACE = CHARACTER_RADIUS * 2 + 0.3;
+// Two bodies this close almost touch. Only a step away is free then.
+const TOUCH = CHARACTER_RADIUS * 2 + 0.1;
 // Townspeople stay near the market square, where the player plays.
 const TOWN_RADIUS = 45;
 const SPAWN_CLEAR = 6;
@@ -161,7 +163,8 @@ function inTheWay(p: Townsperson, other: Point): boolean {
   const ahead =
     (other.x - walker.x) * (next.x - walker.x) +
     (other.z - walker.z) * (next.z - walker.z);
-  return gap < PERSONAL_SPACE && ahead > 0.3 * gap * distance(walker, next);
+  const cone = gap < TOUCH ? 0 : 0.3;
+  return gap < PERSONAL_SPACE && ahead > cone * gap * distance(walker, next);
 }
 
 // Walks around a body. The side step is a new first waypoint.

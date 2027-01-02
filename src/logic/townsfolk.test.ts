@@ -12,11 +12,10 @@ import { EMOTES } from "./otherCharacter";
 import { createRouter } from "./path";
 import { buildShops } from "./shops";
 import { createTerrain } from "./terrain";
-import { TOWN } from "./townMap";
+import { CHARACTER_RADIUS, TOWN } from "./townMap";
 import {
   CROWD_SEED,
   CROWD_SIZE,
-  PERSONAL_SPACE,
   WAVE_COOLDOWN,
   WAVE_RANGE,
   WAVE_TIME,
@@ -198,6 +197,9 @@ describe("waving", () => {
 });
 
 describe("avoiding bodies", () => {
+  // Two bodies overlap when their centres are closer than this.
+  const BODIES = CHARACTER_RADIUS * 2;
+
   // The player stands still near a walker. The walker goes around.
   it("keeps the personal space around a player who stands in the way", () => {
     const crowd = createCrowd(terrain, router);
@@ -208,19 +210,20 @@ describe("avoiding bodies", () => {
         closest = Math.min(closest, distance(p, player));
       }
     });
-    expect(closest).toBeGreaterThan(PERSONAL_SPACE / 2);
+    expect(closest).toBeGreaterThan(BODIES);
   });
 
-  it("keeps townspeople apart", () => {
-    const crowd = createCrowd(terrain, router);
+  // One seed can miss a meeting from the side. Use some more.
+  it.each([0, 1, 2, 3, 4, 5])("keeps townspeople apart, seed + %i", (more) => {
+    const crowd = createCrowd(terrain, router, CROWD_SEED + more);
     let closest = Infinity;
-    run(crowd, 400, FAR, () => {
-      for (const a of crowd.people) {
-        for (const b of crowd.people) {
-          if (a !== b) closest = Math.min(closest, distance(a, b));
+    run(crowd, 300, FAR, () => {
+      crowd.people.forEach((a, i) => {
+        for (const b of crowd.people.slice(i + 1)) {
+          closest = Math.min(closest, distance(a, b));
         }
-      }
+      });
     });
-    expect(closest).toBeGreaterThan(PERSONAL_SPACE / 2);
+    expect(closest).toBeGreaterThan(BODIES);
   });
 });

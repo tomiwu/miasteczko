@@ -539,6 +539,20 @@ describe("town view townspeople", () => {
     expect(view.others().map((p) => `${p.x},${p.z}`)).not.toEqual(before);
   });
 
+  it("turns the bubbles to the camera of the same frame", () => {
+    view.press("ArrowLeft", true);
+    view.step(0.1);
+    view.press("ArrowLeft", false);
+    const bubbles: THREE.Object3D[] = [];
+    view.scene.traverse((o) => {
+      if (o.name === "bubble") bubbles.push(o);
+    });
+    expect(bubbles.length).toBeGreaterThan(0);
+    for (const bubble of bubbles) {
+      expect(bubble.quaternion.angleTo(view.camera.quaternion)).toBeCloseTo(0);
+    }
+  });
+
   it("keeps them still while a shop room is open", () => {
     view.visit("church");
     view.toSquare();

@@ -212,13 +212,14 @@ export function createTownView(
   };
   const place = (): void => {
     placeCharacter();
-    others.update(crowd.people, clock, camera);
     placeTarget();
     if (marks.visible) {
       placeOverhead();
     } else {
       placeCamera();
     }
+    // The bubbles face the camera, so the camera moves first.
+    others.update(crowd.people, clock, camera);
   };
   const view: TownView = {
     scene,

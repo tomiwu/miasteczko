@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createCharacter } from "../character";
 import type { Emote, OtherCharacter } from "../logic/otherCharacter";
 import type { Point } from "../logic/geometry";
+import { mergeFigure } from "./mergeFigure";
 
 // The fog hides a figure beyond this distance. The renderer skips it.
 const DRAW_RANGE = 50;
@@ -10,9 +11,9 @@ const BUBBLE_SIZE = 0.55;
 const STEP_RATE = 9;
 const SWING = 0.5;
 const HOP = 0.06;
-// The arm lifts above the shoulder. The wave moves it a little each side.
-const WAVE_ARM = 2.6;
-const WAVE_SWING = 0.35;
+// The arm lifts to the side. A higher arm puts the hand inside the hair.
+const WAVE_ARM = 1.95;
+const WAVE_SWING = 0.3;
 const WAVE_RATE = 10;
 
 function heartShape(): THREE.Shape {
@@ -50,6 +51,7 @@ const EMOTE_LOOKS: Readonly<
 function buildBubble(emote: Emote): THREE.Group {
   const look = EMOTE_LOOKS[emote];
   const bubble = new THREE.Group();
+  bubble.name = "bubble";
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(0.62, 20),
     new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }),
@@ -76,12 +78,7 @@ interface Figure {
 function buildFigure(entity: OtherCharacter, index: number): Figure {
   const root = new THREE.Group();
   const body = createCharacter(entity.look);
-  const arms: THREE.Object3D[] = [];
-  body.traverse((node) => {
-    if (node.userData["side"] !== undefined) {
-      arms.push(node);
-    }
-  });
+  const arms = mergeFigure(body);
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.72, 16).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({

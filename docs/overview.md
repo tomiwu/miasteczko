@@ -304,3 +304,17 @@ The townsperson waves again only after 20 seconds.
 Unit tests in `src/logic/townsfolk.test.ts` check the look, the seed, the waypoints, the waves and the space between bodies.
 The browser test `e2e/townspeople.spec.ts` checks that townspeople move and stay on free ground.
 The town draws only the townspeople within the fog distance, to keep the frame rate high.
+`src/render/mergeFigure.ts` joins the parts of each townsperson, so one figure needs about 10 draw calls and not 55.
+
+### Townspeople frame rate check, 2 January 2027
+
+The local release ran in Chrome at 1280 × 720 CSS pixels on SwiftShader, four times for each version.
+The table shows the mean of the median frame rates.
+
+| Version              | Player stands | Player turns | Most draw calls |
+| -------------------- | ------------- | ------------ | --------------- |
+| Without townspeople  | 13.0          | 28.9         | 174             |
+| With 10 townspeople  | 11.7          | 19.5         | 251             |
+
+This software test did not meet the limit of 30 frames per second, with or without townspeople.
+Repeat the test on the target device with integrated graphics.

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOOK } from "../choices";
+import { DEFAULT_LOOK, HAIR_STYLES } from "../choices";
 import type { OtherCharacter } from "../logic/otherCharacter";
 import { createOthers } from "./others";
 
@@ -90,8 +90,33 @@ describe("createOthers", () => {
     others.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes++;
     });
-    // The player has 55 meshes. Ten townspeople must not slow the town down.
-    expect(meshes).toBeLessThanOrEqual(65);
+    // Each mesh is a draw call. The player has about 55. Ten townspeople with
+    // that many make four times the draw calls of the whole town.
+    expect(meshes).toBeLessThanOrEqual(12);
+  });
+
+  it("shows the waving hand next to the hair of every style", () => {
+    const front = new THREE.Raycaster();
+    for (const { id } of HAIR_STYLES) {
+      const others = createOthers(() => 0);
+      const look = { ...DEFAULT_LOOK, hairStyle: id };
+      const waving = entity({
+        x: 0,
+        z: 0,
+        heading: 0,
+        look,
+        animation: "wave",
+      });
+      for (let time = 0; time < 0.7; time += 0.1) {
+        others.update([waving], time, camera);
+        others.group.updateMatrixWorld(true);
+        const arm = arms(others.group).find((a) => a.userData["side"] > 0)!;
+        const hand = arm.localToWorld(new THREE.Vector3(0, -0.53, 0));
+        front.set(hand.setZ(5), new THREE.Vector3(0, 0, -1));
+        const hit = front.intersectObject(others.group)[0];
+        expect(hit?.object.parent, `${id} at ${time}`).toBe(arm);
+      }
+    }
   });
 
   it("swings the arms and hops while it walks", () => {
