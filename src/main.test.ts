@@ -179,7 +179,7 @@ it("plays in memory and shows a warning when the storage is full", async () => {
   vi.restoreAllMocks();
 });
 
-it("previews hair in the mirror, saves a free change and drops the rest", async () => {
+it("previews hair in the mirror, saves changes and drops the rest", async () => {
   // A saved character owns the ponytail only. The color is pink.
   localStorage.setItem(
     SAVE_KEY,
@@ -223,7 +223,6 @@ it("previews hair in the mirror, saves a free change and drops the rest", async 
   click("mirror-hairColor-mint");
   click("mirror-hairStyle-curls");
   expect(viewport.dataset["hair"]).toBe("curls,mint");
-  click("mirror-confirm");
   click("mirror-cancel");
   expect(viewport.dataset["hair"]).toBe("ponytail,pink");
   expect(localStorage.getItem(SAVE_KEY)).toBe(before);
@@ -250,5 +249,20 @@ it("previews hair in the mirror, saves a free change and drops the rest", async 
   expect(viewport.dataset["hair"]).toBe("ponytail,red");
   expect(townColor()).toBe(HAIR_COLORS.find((c) => c.id === "red")?.color);
   expect(document.getElementById("coin-count")?.textContent).toBe("30");
+
+  // A new style costs 2 coins once. The save keeps the whole result.
+  openSalon(600);
+  click("mirror-hairStyle-curls");
+  click("mirror-confirm");
+  click("mirror-confirm");
+  expect(saved()).toMatchObject({
+    coins: 28,
+    hairStyles: ["ponytail", "curls"],
+    look: { hairStyle: "curls", hairColor: "red" },
+  });
+  click("room-exit");
+  frame(700);
+  expect(viewport.dataset["hair"]).toBe("curls,red");
+  expect(document.getElementById("coin-count")?.textContent).toBe("28");
   vi.restoreAllMocks();
 });

@@ -90,8 +90,8 @@ test("tries hair in the mirror, cancels, exits and confirms a free change", asyn
   await page.locator("#mirror-hairStyle-bob").click();
   await expect(page.locator("#mirror-hairStyle-bob .price")).toHaveText("🪙 2");
   await expect(page.locator("#mirror-hairStyle-ponytail .price")).toBeHidden();
-  await expect(page.locator("#mirror-note")).toBeVisible();
-  await expect(page.locator("#mirror-confirm")).toBeDisabled();
+  await expect(page.locator("#mirror-note")).toHaveText("🪙 2");
+  await expect(page.locator("#mirror-confirm")).toBeEnabled();
   expect(await hair(page)).toBe("bob,pink");
 
   // A preview is free. Cancel brings back the saved hair and the same picture.

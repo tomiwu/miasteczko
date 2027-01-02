@@ -35,7 +35,7 @@ export const STRINGS = {
     cancel: "Anuluj",
     cancelIcon: "✕",
     price: "Cena",
-    locked: "Kupisz później",
+    locked: "Za mało monet",
     lockedIcon: "🔒",
   },
   exit: "Wyjdź",

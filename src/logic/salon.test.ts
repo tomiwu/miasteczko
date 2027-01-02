@@ -36,8 +36,40 @@ describe("withHair", () => {
     expect(withHair(character, "bob", "pink")?.look.hairStyle).toBe("bob");
   });
 
-  it("refuses a style that the player does not own", () => {
-    expect(withHair(character, "curls", "pink")).toBeUndefined();
+  it("buys a new style for 2 coins and owns it", () => {
+    const next = withHair(character, "curls", "mint");
+    expect(next?.look.hairStyle).toBe("curls");
+    expect(next?.coins).toBe(5);
+    expect(next?.hairStyles).toEqual(["ponytail", "bob", "curls"]);
+    expect(character.coins).toBe(7);
+  });
+
+  it("buys with exact funds and leaves 0 coins", () => {
+    const next = withHair({ ...character, coins: 2 }, "curls", "pink");
+    expect(next?.coins).toBe(0);
+  });
+
+  it("refuses a new style when the balance is too low", () => {
+    expect(
+      withHair({ ...character, coins: 1 }, "curls", "pink"),
+    ).toBeUndefined();
+  });
+
+  it("does not charge twice for the same style", () => {
+    const once = withHair(character, "curls", "pink") as Character;
+    expect(withHair(once, "curls", "red")?.coins).toBe(5);
+  });
+
+  it("changes only the color of an owned style with 0 coins", () => {
+    const next = withHair({ ...character, coins: 0 }, "bob", "red");
+    expect(next?.coins).toBe(0);
+    expect(next?.look.hairColor).toBe("red");
+  });
+
+  it("charges nothing for a color of a new style that fails to buy", () => {
+    expect(
+      withHair({ ...character, coins: 0 }, "curls", "red"),
+    ).toBeUndefined();
   });
 
   it("refuses an unknown style or color", () => {

@@ -38,7 +38,8 @@ export interface AppActions {
   hairPrice(style: string): number;
   // Shows a look in the mirror. It does not change the character.
   previewHair(look: Look): void;
-  // Keeps the hair. Returns the new look, or undefined for an unowned style.
+  // Keeps the hair. A new style costs coins once.
+  // Returns the new look, or undefined when the balance is too low.
   confirmHair(style: string, color: string): Look | undefined;
   // Returns the save problem to show, if any.
   warning(): Warning | undefined;
@@ -257,9 +258,10 @@ interface Mirror {
   reset(): void;
 }
 
-// The salon mirror. The preview changes only the picture. Only a confirmed
-// owned style changes the character. A cancel or an exit drops the preview.
-function buildMirror(actions: AppActions): Mirror {
+// The salon mirror. The preview changes only the picture and it is free.
+// Only a confirm changes the character. It buys a new style once.
+// A cancel or an exit drops the preview.
+function buildMirror(actions: AppActions, onBought: () => void): Mirror {
   const node = element("div", "mirror", "mirror");
   const panel = element("div", "choice-panel panel-hair", "mirror-panel");
   let style = "";
@@ -283,13 +285,13 @@ function buildMirror(actions: AppActions): Mirror {
     badges.set(button.dataset["option"] ?? "", badge);
   }
   const note = element("p", "mirror-note", "mirror-note");
-  note.textContent = `${STRINGS.mirror.lockedIcon} ${STRINGS.mirror.locked}`;
   const confirm = iconButton(
     "mirror-confirm",
     STRINGS.chosenIcon,
     STRINGS.confirm,
     () => {
       actions.confirmHair(style, color);
+      onBought();
       paint();
     },
   );
@@ -302,15 +304,32 @@ function buildMirror(actions: AppActions): Mirror {
   );
   cancel.classList.add("control-cancel");
 
+  // The price shows on each new style. An owned style has no badge.
+  function paintBadges(): void {
+    for (const [id, badge] of badges) {
+      const price = actions.hairPrice(id);
+      badge.hidden = price === 0;
+      badge.textContent = `${STRINGS.coinIcon} ${price}`;
+      badge.setAttribute("aria-label", `${STRINGS.mirror.price}: ${price}`);
+    }
+  }
+  // The note shows the price before the confirm. A lock shows a low balance.
+  function paintNote(price: number): void {
+    const lock = `${STRINGS.mirror.lockedIcon} ${STRINGS.mirror.locked}`;
+    note.hidden = price === 0;
+    note.textContent =
+      price > actions.coins() ? lock : `${STRINGS.coinIcon} ${price}`;
+  }
   function paint(): void {
     const look = saved();
-    const owned = actions.hairPrice(style) === 0;
+    const price = actions.hairPrice(style);
     const changed = style !== look.hairStyle || color !== look.hairColor;
+    paintBadges();
     styles.refresh(style);
     colors.refresh(color);
-    confirm.disabled = !changed || !owned;
+    confirm.disabled = !changed || price > actions.coins();
     cancel.disabled = !changed;
-    note.hidden = owned;
+    paintNote(price);
     actions.previewHair({ ...look, hairStyle: style, hairColor: color });
   }
   function change(nextStyle: string, nextColor: string): void {
@@ -319,13 +338,6 @@ function buildMirror(actions: AppActions): Mirror {
     paint();
   }
   function reset(): void {
-    for (const [id, badge] of badges) {
-      const price = actions.hairPrice(id);
-      // The coin icon comes first. An owned style has no badge.
-      badge.hidden = price === 0;
-      badge.textContent = `${STRINGS.coinIcon} ${price}`;
-      badge.setAttribute("aria-label", `${STRINGS.mirror.price}: ${price}`);
-    }
     change(saved().hairStyle, saved().hairColor);
   }
   panel.append(styles.node, colors.node);
@@ -523,7 +535,7 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
     () => show("outfit"),
   );
   const town = buildTownScreen(() => show("confirmed"));
-  const mirror = buildMirror(actions);
+  const mirror = buildMirror(actions, () => hud.showCoins(actions.coins()));
   const room = buildRoomScreen(() => {
     // The exit drops an unfinished preview. It does not change the balance.
     mirror.reset();

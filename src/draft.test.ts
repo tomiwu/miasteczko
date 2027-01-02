@@ -101,11 +101,25 @@ describe("restyle", () => {
     expect(draft.confirm()).toBe(next);
   });
 
-  it("keeps the character for a style that the player does not own", () => {
+  it("buys a new style once and keeps the whole result", () => {
     const draft = createDraft(saved);
+    const next = draft.restyle("bob", "mint");
+    expect(next).toMatchObject({
+      coins: 2,
+      hairStyles: ["curls", "bob"],
+      look: { hairStyle: "bob", hairColor: "mint" },
+    });
+    expect(draft.confirmed()).toBe(next);
+    expect(draft.look()).toEqual(next?.look);
+    expect(draft.restyle("bob", "red")?.coins).toBe(2);
+  });
+
+  it("keeps the character when the balance is too low", () => {
+    const poor = { ...saved, coins: 1 };
+    const draft = createDraft(poor);
     expect(draft.restyle("bob", "mint")).toBeUndefined();
-    expect(draft.confirmed()).toBe(saved);
-    expect(draft.look()).toEqual(saved.look);
+    expect(draft.confirmed()).toBe(poor);
+    expect(draft.look()).toEqual(poor.look);
   });
 
   it("does nothing before the first confirmation", () => {
