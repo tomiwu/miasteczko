@@ -3,6 +3,7 @@ import type { Camera, Scene } from "three";
 import { TOWN } from "./logic/townMap";
 import { buildShops } from "./logic/shops";
 import type { TownView } from "./render/townView";
+import { SAVE_KEY } from "./save/store";
 import { STRINGS } from "./strings";
 
 // Use the real input handlers and camera. Only the WebGL device is absent.
@@ -30,6 +31,7 @@ vi.mock("./render/townView", async (load) => {
 });
 
 it("starts each town visit on the square and sends input to the active scene", async () => {
+  localStorage.clear();
   document.body.innerHTML = '<div id="viewport"></div><main id="app"></main>';
   const viewport = document.getElementById("viewport")!;
   const frames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
@@ -106,5 +108,53 @@ it("starts each town visit on the square and sends input to the active scene", a
   click("#town-button");
   frame(700);
   expect(position()).toBe(square);
+  vi.restoreAllMocks();
+});
+
+it("restores the saved character on the square and keeps it on a second reload", async () => {
+  // The earlier test saved a character. Load the game again.
+  const saved = localStorage.getItem(SAVE_KEY);
+  expect(saved).not.toBeNull();
+  for (let reload = 0; reload < 2; reload += 1) {
+    vi.resetModules();
+    document.body.innerHTML = '<div id="viewport"></div><main id="app"></main>';
+    const viewport = document.getElementById("viewport")!;
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    await import("./main");
+    document.getElementById("start-button")!.click();
+    frames.mock.lastCall![0](100);
+    expect(document.getElementById("town-screen")?.hidden).toBe(false);
+    expect(viewport.dataset["pos"]).toBe(
+      `${TOWN.spawn.x.toFixed(1)},${TOWN.spawn.z.toFixed(1)}`,
+    );
+    expect(made!.character.getObjectByName("outfit")?.userData["style"]).toBe(
+      "overalls",
+    );
+    expect(document.getElementById("coin-balance")?.textContent).toContain(
+      "30",
+    );
+    expect(localStorage.getItem(SAVE_KEY)).toBe(saved);
+    vi.restoreAllMocks();
+  }
+});
+
+it("plays in memory and shows a warning when the storage is full", async () => {
+  localStorage.clear();
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  vi.resetModules();
+  document.body.innerHTML = '<div id="viewport"></div><main id="app"></main>';
+  vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+  await import("./main");
+  const click = (id: string) => document.getElementById(id)!.click();
+  click("start-button");
+  click("outfit-button");
+  click("confirm-button");
+  expect(document.getElementById("save-warning")?.hidden).toBe(false);
+  expect(document.getElementById("coin-balance")?.textContent).toContain("30");
+  click("town-button");
+  expect(document.getElementById("town-screen")?.hidden).toBe(false);
+  expect(localStorage.getItem(SAVE_KEY)).toBeNull();
   vi.restoreAllMocks();
 });

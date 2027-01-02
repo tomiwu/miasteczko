@@ -48,9 +48,37 @@ describe("createDraft", () => {
       "dress",
       "overalls",
     ]);
+    expect(character.hairStyles).toEqual(["ponytail"]);
+    expect(character.coins).toBe(30);
     expect(draft.choose("outfit", "dress")).toBe(false);
     expect(draft.confirm()).toBe(character);
     expect(draft.confirmed()).toBe(character);
     expect(draft.look()).toEqual(character.look);
+  });
+});
+
+describe("createDraft with a save", () => {
+  it("gives the coins once when the player confirms again", () => {
+    const draft = createDraft();
+    draft.choose("hairStyle", "braids");
+    const first = draft.confirm();
+    expect(first.hairStyles).toEqual(["braids"]);
+    expect(draft.confirm().coins).toBe(30);
+    expect(draft.choose("hairStyle", "bob")).toBe(false);
+    expect(draft.confirm()).toBe(first);
+  });
+
+  it("restores a character without a second grant", () => {
+    const saved = {
+      look: { ...DEFAULT_LOOK, hairStyle: "curls" },
+      outfits: ["sweater", "sports", "dress", "overalls"],
+      hairStyles: ["curls"],
+      coins: 4,
+    };
+    const draft = createDraft(saved);
+    expect(draft.look()).toEqual(saved.look);
+    expect(draft.confirmed()).toBe(saved);
+    expect(draft.confirm().coins).toBe(4);
+    expect(draft.choose("eyes", "happy")).toBe(false);
   });
 });

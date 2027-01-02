@@ -12,7 +12,10 @@ import {
   type Option,
 } from "./choices";
 import type { ShopId } from "./logic/shops";
+import type { Warning } from "./save/store";
 import { STRINGS } from "./strings";
+import { element, iconButton } from "./ui/dom";
+import { buildHud } from "./ui/hud";
 
 export type ScreenName =
   "title" | "creator" | "outfit" | "confirmed" | "town" | "room";
@@ -28,6 +31,13 @@ export interface AppActions {
   enterTown(): void;
   // Puts the character outside the door when the player leaves a room.
   leaveRoom(): void;
+  // Returns the look of a confirmed or restored character.
+  confirmed(): Look | undefined;
+  coins(): number;
+  // Returns the save problem to show, if any.
+  warning(): Warning | undefined;
+  // Removes an unreadable save. The player has already confirmed.
+  resetSave(): void;
 }
 
 export interface AppHandle {
@@ -35,42 +45,6 @@ export interface AppHandle {
   show(screen: ScreenName): void;
   // Opens the room of one shop. The town screen stays hidden until exit.
   openRoom(shop: ShopId): void;
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  id?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (id) {
-    node.id = id;
-  }
-  return node;
-}
-
-function iconButton(
-  id: string,
-  icon: string,
-  label: string,
-  onClick: (event: MouseEvent) => void,
-  text = "",
-): HTMLButtonElement {
-  const button = element("button", "control", id);
-  button.type = "button";
-  button.setAttribute("aria-label", label);
-  const iconNode = element("span", "icon");
-  iconNode.textContent = icon;
-  iconNode.setAttribute("aria-hidden", "true");
-  button.append(iconNode);
-  if (text) {
-    const textNode = element("span", "label");
-    textNode.textContent = text;
-    button.append(textNode);
-  }
-  button.addEventListener("click", onClick);
-  return button;
 }
 
 // Two screens can have a control at the same position.
@@ -392,18 +366,21 @@ function buildOutfitScreens(actions: AppActions, show: AppHandle["show"]) {
 
   const confirmed = element("section", "screen", "confirmed-screen");
   const name = element("h2", "creator-title");
+  // Shows the name and the choices of a confirmed or restored character.
+  const fill = (look: Look): void => {
+    name.textContent = `${STRINGS.chosenIcon} ${pick(NAMES, look.name).label}`;
+    const labels = [...FACE_GROUPS, ...HAIR_GROUPS, OUTFIT_GROUP].map(
+      ({ options, category }) => pick(options, look[category]).label,
+    );
+    confirmed.setAttribute("aria-label", labels.join(", "));
+  };
   const confirm = nextButton(
     "confirm-button",
     STRINGS.chosenIcon,
     STRINGS.confirm,
     () => {
       confirm.disabled = true;
-      const look = actions.confirm();
-      name.textContent = `${STRINGS.chosenIcon} ${pick(NAMES, look.name).label}`;
-      const labels = [...FACE_GROUPS, ...HAIR_GROUPS, OUTFIT_GROUP].map(
-        ({ options, category }) => pick(options, look[category]).label,
-      );
-      confirmed.setAttribute("aria-label", labels.join(", "));
+      fill(actions.confirm());
       show("confirmed");
     },
   );
@@ -415,7 +392,12 @@ function buildOutfitScreens(actions: AppActions, show: AppHandle["show"]) {
     () => show("town"),
   );
   confirmed.append(name, town);
-  return { outfit, confirmed };
+  return { outfit, confirmed, fill };
+}
+
+// The balance shows after the first grant, on the confirmed character.
+function hasBalance(screen: ScreenName): boolean {
+  return screen === "confirmed" || screen === "town" || screen === "room";
 }
 
 function isPreview(screen: ScreenName): boolean {
@@ -424,7 +406,15 @@ function isPreview(screen: ScreenName): boolean {
 
 export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   let current: ScreenName = "title";
-  const title = buildTitleScreen(() => show("creator"));
+  const { fill, ...outfitScreens } = buildOutfitScreens(actions, show);
+  // A saved character goes straight to the market square.
+  const title = buildTitleScreen(() => {
+    const saved = actions.confirmed();
+    if (saved) {
+      fill(saved);
+    }
+    show(saved ? "town" : "creator");
+  });
   const { screen: creator, bar } = buildCreatorScreen(
     actions,
     () => show("title"),
@@ -436,10 +426,14 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
     showOnly("town");
     actions.leaveRoom();
   });
+  const hud = buildHud(() => {
+    actions.resetSave();
+    hud.showWarning(actions.warning());
+  });
   const screens = {
     title,
     creator,
-    ...buildOutfitScreens(actions, show),
+    ...outfitScreens,
     town,
     room: room.screen,
   };
@@ -449,6 +443,8 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
       node.hidden = node !== screens[screen];
     }
     bar.hidden = !isPreview(screen);
+    hud.showCoins(hasBalance(screen) ? actions.coins() : undefined);
+    hud.showWarning(actions.warning());
   };
   function show(screen: ScreenName): void {
     showOnly(screen);
@@ -464,7 +460,7 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
       showOnly("room");
     },
   };
-  root.append(...Object.values(screens), bar);
+  root.append(...Object.values(screens), bar, hud.node);
   show("title");
 
   document.addEventListener("keydown", (event) => {
