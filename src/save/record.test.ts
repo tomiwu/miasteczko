@@ -72,6 +72,14 @@ describe("owned parcels", () => {
     ]);
   });
 
+  it("ignores an ID of a parcel that the map removed and keeps the rest", () => {
+    const old = ["parcel-plot-south-1", ids[0], "parcel-grass-0-24"];
+    expect(parse({ ...record(), parcels: old })?.parcels).toEqual([ids[0]]);
+    expect(parse({ ...record(), parcels: ["parcel-nowhere"] })).toEqual(
+      character,
+    );
+  });
+
   it("loads a record from version 1 with no parcels and keeps the progress", () => {
     const older = { ...record(), version: 1, coins: 17, parcels: undefined };
     expect(parse(older)).toEqual({ ...character, coins: 17, parcels: [] });
@@ -108,8 +116,7 @@ describe("invalid records", () => {
     ["no hair styles", { hairStyles: [] }],
     ["hair styles without the chosen one", { hairStyles: ["curls"] }],
     ["an unknown hair style", { hairStyles: ["bob", 5] }],
-    ["parcels that are not a list", { parcels: "parcel-plot-south-1" }],
-    ["an unknown parcel", { parcels: ["parcel-nowhere"] }],
+    ["parcels that are not a list", { parcels: "parcel-plot-north-1" }],
     ["a parcel ID that is not text", { parcels: [3] }],
     ["no parcels field", { parcels: undefined }],
     ["a text balance", { coins: "30" }],

@@ -8,6 +8,7 @@ import {
   type Point,
   type Side,
 } from "./geometry";
+import { housingBoxes } from "./housing";
 import { avenues, buildParcels, type Parcel } from "./parcels";
 import { banksAt, buildRiver, type BankRow } from "./river";
 import { SHOP_SITES } from "./shops";
@@ -453,6 +454,7 @@ function buildMap(): TownMap {
       ...map.furniture.map((item) => item.box),
       ...pools,
     ],
+    housing: housingBoxes(SCALE),
     river: map.river,
     bounds: map.bounds,
   });

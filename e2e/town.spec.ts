@@ -1,7 +1,9 @@
 import { ORIGIN } from "./origin";
 import { WALK_WAIT } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
+import * as THREE from "three";
 import { TOWN } from "../src/logic/townMap";
+import { createTownView } from "../src/render/townView";
 
 // Mark colors of the overhead test view. They are flat, so pixels match them.
 const HOUSE_MARK = [255, 47, 125];
@@ -179,4 +181,86 @@ test("shows the river from above and from the pedestrian bridge ramp", async ({
     });
     expect(problems).toEqual([]);
   }
+});
+
+// Finds the strong parcel borders in the overhead picture. Each border is one
+// blue-violet ring. The function returns the middle point of each ring.
+async function borderCentres(page: Page): Promise<[number, number][]> {
+  return page.locator("#viewport canvas").evaluate((el) => {
+    const source = el as HTMLCanvasElement;
+    const copy = document.createElement("canvas");
+    copy.width = source.width;
+    copy.height = source.height;
+    const ctx = copy.getContext("2d") as CanvasRenderingContext2D;
+    ctx.drawImage(source, 0, 0);
+    const { width, height } = copy;
+    const data = ctx.getImageData(0, 0, width, height).data;
+    const isBorder = (i: number) =>
+      (data[i + 2] ?? 0) > 150 &&
+      (data[i + 2] ?? 0) - (data[i + 1] ?? 0) > 90 &&
+      (data[i] ?? 0) < 140;
+    const seen = new Uint8Array(width * height);
+    const centres: [number, number][] = [];
+    for (let start = 0; start < width * height; start++) {
+      if (seen[start] || !isBorder(start * 4)) continue;
+      const stack = [start];
+      seen[start] = 1;
+      let count = 0;
+      let sx = 0;
+      let sy = 0;
+      while (stack.length > 0) {
+        const at = stack.pop() as number;
+        const x = at % width;
+        const y = Math.floor(at / width);
+        count++;
+        sx += x;
+        sy += y;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = x + dx;
+            const ny = y + dy;
+            const next = ny * width + nx;
+            const inside = nx >= 0 && ny >= 0 && nx < width && ny < height;
+            if (inside && !seen[next] && isBorder(next * 4)) {
+              seen[next] = 1;
+              stack.push(next);
+            }
+          }
+        }
+      }
+      // A small speck is not a border.
+      if (count > 40) centres.push([sx / count / width, sy / count / height]);
+    }
+    return centres;
+  });
+}
+
+test("shows 12 parcel borders in the overhead view, and none on the southwest bank or the parks", async ({
+  page,
+}, testInfo) => {
+  const problems = await openTown(page, "?view=overhead");
+  const found = await borderCentres(page);
+  // The test view has the same camera as the game.
+  const view = createTownView(1280, 720);
+  view.setOverhead(true);
+  view.camera.updateMatrixWorld();
+  const expected = TOWN.parcels.map((p) => {
+    const ndc = new THREE.Vector3(p.box.x, 0, p.box.z).project(view.camera);
+    return { id: p.id, x: (ndc.x + 1) / 2, y: (1 - ndc.y) / 2 };
+  });
+  expect(found).toHaveLength(12);
+  // Each ring is on one parcel. Two rings never share a parcel.
+  const near = found.map(([x, y]) =>
+    expected.find((e) => Math.hypot(e.x - x, e.y - y) < 0.02),
+  );
+  expect(near.every((e) => e !== undefined)).toBe(true);
+  expect(new Set(near.map((e) => e?.id)).size).toBe(12);
+  await testInfo.attach("overhead-parcels", {
+    body: await page.screenshot({
+      path: testInfo.outputPath("overhead-parcels.png"),
+      style: "#town-hint { visibility: hidden; }",
+    }),
+    contentType: "image/png",
+  });
+  expect(problems).toEqual([]);
 });

@@ -111,6 +111,7 @@ The tests use an in-memory audio fake and check that only one loop plays.
 | No record | The player makes a character. |
 | Record from version 0 | The game adds the free items and keeps the balance. It gives no coins. |
 | Record from version 1 | The game adds an empty list of owned parcels. It keeps all other progress. |
+| Record with a parcel ID that is not on the map | The game ignores that ID. It keeps all other progress. |
 | Invalid, too large or unknown version | The game keeps the record. The player plays in memory. |
 | Player confirms a reset | The game removes the unreadable record. |
 | Storage fails or is full | The game shows a warning icon. The player plays in memory. |
@@ -210,19 +211,25 @@ A parcel is plain data. It has a stable string ID, a box on the town map, an acc
 The owner is `null` or a player ID. The local player is `me`. A server can send the same data later.
 The prices are in `src/config.ts`. A free house costs 20 coins. An empty plot costs 10 coins.
 
-The parcels are:
+`src/logic/housing.ts` holds the zoning plan. It is a list of allowed building areas, in layout metres.
+A parcel is allowed only when its centre is inside one of these areas.
+The areas are the housing blocks north, east and south-east of the market square, on the old town bank.
+The old town core, the market square, the church grounds, the parks, the service areas, the river and the southwest bank have no area.
+The town has 12 parcels:
 
-- the free houses and the reserved plots of the site list. The two shop houses are not parcels.
-- new parcels in all the empty grass of both river banks. They stand in rows, with trees between the pairs of rows.
+- 3 free houses for sale: `parcel-house-south-1`, `-2` and `-3`.
+- 9 plots for a new house: `parcel-plot-north-1`, `parcel-plot-east-1` and 7 plots with an ID that starts with `parcel-grass-`.
 
-Landmarks, shops, streets, paths, parks, the square, the river and the houses of the town are not parcels.
-Each new parcel has free ground on every side, so the character can walk around it.
+The game searches all free grass in a fixed order and then keeps only the parcels in an allowed area.
+So a kept parcel has the same ID and the same place as before. The shop houses are not parcels.
+Each parcel has free ground on every side, so the character can walk around it.
 Its access point is on the side that is closest to a street or a path.
-A strip along the river stays free for trees. A test checks that no other free land has space for a parcel.
+A removed parcel area is normal ground with trees. A tree keeps off each parcel that stays.
 A house on every parcel still leaves a route to each access point.
 The map lists every parcel as free. The save sets the owner.
 The save keeps only the IDs of the owned parcels. Do not change an ID after a release.
-A test fails when a change to the map moves a parcel. Add a save migration before you accept the new layout.
+A test fails when a change to the map moves a parcel.
+The game ignores a saved parcel ID that is not on the map any more. It keeps the other IDs and does not fail.
 
 The town shows soft white borders on the ground.
 Each free parcel has a small sign with a house icon, a coin and the price. The sign has no letters.
