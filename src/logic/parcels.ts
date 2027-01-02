@@ -1,5 +1,6 @@
 import { PARCEL_PRICES } from "../config";
 import {
+  boxContains,
   boxesOverlap,
   distance,
   sidePoint,
@@ -38,6 +39,8 @@ export interface ParcelInput {
   readonly roads: readonly Box[];
   // Everything else that a parcel must stay off.
   readonly blocked: readonly Box[];
+  // The zoning plan. A parcel centre must be inside one of these boxes.
+  readonly housing: readonly Box[];
   readonly river: readonly BankRow[];
   readonly bounds: {
     minX: number;
@@ -182,6 +185,8 @@ function grassParcels(input: ParcelInput, taken: Box[]): Parcel[] {
 }
 
 // Divides the free land into parcels. Every parcel is free at first.
+// The search runs over all free grass, so a parcel that stays keeps its ID
+// and its place. Only the parcels in a housing area are kept.
 export function buildParcels(input: ParcelInput): Parcel[] {
   const reserved = reservedParcels(input);
   const taken = [
@@ -189,7 +194,9 @@ export function buildParcels(input: ParcelInput): Parcel[] {
     ...input.sites.map((s) => s.boundary),
     ...reserved.map((p) => ({ ...p.access, hu: 0.6, hv: 0.6, a: 0 })),
   ];
-  return [...reserved, ...grassParcels(input, taken)];
+  return [...reserved, ...grassParcels(input, taken)].filter((p) =>
+    input.housing.some((area) => boxContains(area, p.box)),
+  );
 }
 
 // Returns the parcels with the listed IDs owned by a player.

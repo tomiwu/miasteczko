@@ -99,11 +99,14 @@ function readOwned(
 
 const PARCEL_IDS: ReadonlySet<string> = new Set(TOWN.parcels.map((p) => p.id));
 
-// A list of owned parcel IDs. Each ID must be a parcel on the town map.
+// A list of owned parcel IDs. Each ID must be text. An ID that is not on the
+// town map any more is ignored, because a later map can remove a parcel.
 function readParcels(value: unknown): string[] | undefined {
-  const known =
-    Array.isArray(value) && value.every((id) => PARCEL_IDS.has(id as string));
-  return known ? [...new Set<string>(value)] : undefined;
+  const text =
+    Array.isArray(value) && value.every((id) => typeof id === "string");
+  return text
+    ? [...new Set<string>(value)].filter((id) => PARCEL_IDS.has(id))
+    : undefined;
 }
 
 function readCoins(value: unknown): number | undefined {
