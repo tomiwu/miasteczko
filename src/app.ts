@@ -38,6 +38,9 @@ export interface AppActions {
   warning(): Warning | undefined;
   // Removes an unreadable save. The player has already confirmed.
   resetSave(): void;
+  muted(): boolean;
+  // Turns the music off or on. Returns the new state.
+  toggleMute(): boolean;
 }
 
 export interface AppHandle {
@@ -426,10 +429,14 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
     showOnly("town");
     actions.leaveRoom();
   });
-  const hud = buildHud(() => {
-    actions.resetSave();
-    hud.showWarning(actions.warning());
-  });
+  const hud = buildHud(
+    () => {
+      actions.resetSave();
+      hud.showWarning(actions.warning());
+    },
+    () => hud.showMuted(actions.toggleMute()),
+  );
+  hud.showMuted(actions.muted());
   const screens = {
     title,
     creator,

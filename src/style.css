@@ -113,6 +113,12 @@ body,
   left: 24px;
 }
 
+.control-mute {
+  position: absolute;
+  top: 24px;
+  left: 136px;
+}
+
 .icon {
   font-size: 1.2em;
 }

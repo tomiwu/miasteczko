@@ -36,6 +36,17 @@ The game writes it only after a confirmed change.
 The record does not keep a position.
 A player with a saved character starts on the market square after a reload.
 
+### Sound
+
+The game makes one calm music loop in code. It uses no audio file and no network.
+The loop starts after the first pointer or key input, unless the player muted it.
+One mute button is visible on every screen, in the top left corner of the HUD.
+The mute setting has its own localStorage key, `miasteczko.muted`.
+It works before the first save exists and it stays when a save is unreadable.
+A screen change never starts or stops the music. Only the first input and the mute button do.
+The game has no sound cue, so no cue is lost when the sound is off.
+The tests use an in-memory audio fake and check that only one loop plays.
+
 | Case | Result |
 | --- | --- |
 | No record | The player makes a character. |
