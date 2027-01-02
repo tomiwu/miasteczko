@@ -1,5 +1,13 @@
 import { expect, type Page } from "@playwright/test";
 
+// Waits for game state. The game draws few frames on a slow runner, and state
+// follows the frames. Use these names. Do not type a number in a test wait: the
+// lint rule in eslint.config.js rejects it.
+export const WALK_WAIT = 60_000;
+export const ROOM_WAIT = 45_000;
+export const OBSTACLE_WAIT = 120_000;
+export const OBSTACLE_TEST_TIME = OBSTACLE_WAIT + 30_000;
+
 // Makes a character, opens the town and collects page problems.
 export async function openTown(page: Page): Promise<string[]> {
   const problems: string[] = [];
@@ -15,6 +23,9 @@ export async function openTown(page: Page): Promise<string[]> {
   await page.locator("#confirm-button").click();
   await page.locator("#town-button").click();
   await expect(page.locator("#town-screen")).toBeVisible();
+  // The game writes the position at the first town frame. A slow frame can come
+  // after the screen is visible. Without a position, a test reads (0, 0).
+  await expect(page.locator("#viewport")).toHaveAttribute("data-pos", /\d/);
   return problems;
 }
 
@@ -42,4 +53,9 @@ export function target(page: Page): Promise<[number, number] | null> {
 
 export async function heading(page: Page): Promise<number> {
   return Number(await page.locator("#viewport").getAttribute("data-heading"));
+}
+
+// The number of frames that the game has drawn. It does not depend on CI speed.
+export async function frames(page: Page): Promise<number> {
+  return Number(await page.locator("#viewport").getAttribute("data-frame"));
 }

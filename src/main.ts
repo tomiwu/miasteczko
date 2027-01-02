@@ -119,9 +119,13 @@ if (root && viewport) {
 
   // One animation loop drives the whole game.
   let lastTime = 0;
+  let frameCount = 0;
   const loop = (time: number): void => {
     const delta = Math.min((time - lastTime) / 1000, 0.1);
     lastTime = time;
+    // Browser tests count frames. A frame count does not depend on CI speed.
+    frameCount += 1;
+    viewport.dataset["frame"] = String(frameCount);
     // The town is drawn behind a room. It does not move while a room is open.
     const active = inTown() ?? (app.current() === "room" ? town : undefined);
     setSceneLabel();

@@ -1,3 +1,4 @@
+import { ROOM_WAIT } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import * as THREE from "three";
 import { TRIGGER_RADIUS, buildShops } from "../src/logic/shops";
@@ -78,7 +79,7 @@ async function walkAway(page: Page): Promise<void> {
         const [x, z] = (text ?? "0,0").split(",").map(Number);
         return Math.hypot(x! - shop!.exit.x, z! - shop!.exit.z);
       },
-      { timeout: 20_000 },
+      { timeout: ROOM_WAIT },
     )
     .toBeGreaterThan(TRIGGER_RADIUS * 3);
 }
@@ -86,7 +87,9 @@ async function walkAway(page: Page): Promise<void> {
 async function walkIntoShop(page: Page): Promise<void> {
   const [shop] = buildShops(TOWN);
   await page.mouse.click(...screenOf(shop!.exit));
-  await expect(page.locator("#room-screen")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#room-screen")).toBeVisible({
+    timeout: ROOM_WAIT,
+  });
 }
 
 test("plays one music loop, keeps mute across a reload and across rooms", async ({

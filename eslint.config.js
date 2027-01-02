@@ -25,5 +25,27 @@ export default tseslint.config(
       },
     },
   },
+  {
+    // A short typed wait fails on a slow CI runner, because the game state
+    // follows the frames. Tests use the named waits from e2e/helpers.ts.
+    files: ["e2e/**/*.ts"],
+    ignores: ["e2e/helpers.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Property[key.name='timeout'] > Literal",
+          message:
+            "Do not type a wait time. Use a named wait from e2e/helpers.ts.",
+        },
+        {
+          selector:
+            "CallExpression[callee.property.name='setTimeout'][callee.object.name='test']",
+          message:
+            "Do not set a test time in a test. Use a named wait from e2e/helpers.ts.",
+        },
+      ],
+    },
+  },
   eslintConfigPrettier,
 );

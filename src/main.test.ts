@@ -51,6 +51,7 @@ it("starts each town visit on the square and sends input to the active scene", a
   click(".choice-skin");
   key("keydown", "ArrowRight");
   frame(100);
+  expect(viewport.dataset["frame"]).toBe("1");
   expect(viewport.dataset["yaw"]).not.toBe("0");
   click("#outfit-button");
   click("#choice-outfit-overalls");
