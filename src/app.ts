@@ -5,19 +5,27 @@ import {
   NAMES,
   OUTFITS,
   SKIN_TONES,
+  optionsOf,
   pick,
   type Category,
-  type NonEmpty,
   type Look,
-  type Option,
 } from "./choices";
 import type { ShopId } from "./logic/shops";
+import type { Warning } from "./save/store";
 import { STRINGS } from "./strings";
+import { buildChoiceGroup, type GroupSpec } from "./ui/choiceGroup";
+import { element, iconButton } from "./ui/dom";
+import { buildHud } from "./ui/hud";
+import {
+  buildWardrobe,
+  type Wardrobe,
+  type WardrobeActions,
+} from "./ui/wardrobe";
 
 export type ScreenName =
   "title" | "creator" | "outfit" | "confirmed" | "town" | "room";
 
-export interface AppActions {
+export interface AppActions extends WardrobeActions {
   turnBy(steps: number): void;
   // Returns the current draft look.
   look(): Look;
@@ -28,6 +36,23 @@ export interface AppActions {
   enterTown(): void;
   // Puts the character outside the door when the player leaves a room.
   leaveRoom(): void;
+  // Returns the look of a confirmed or restored character.
+  confirmed(): Look | undefined;
+  coins(): number;
+  // The price of a hair style. It is 0 for a style that the player owns.
+  hairPrice(style: string): number;
+  // Shows a look in the mirror. It does not change the character.
+  previewHair(look: Look): void;
+  // Keeps the hair. A new style costs coins once.
+  // Returns the new look, or undefined when the balance is too low.
+  confirmHair(style: string, color: string): Look | undefined;
+  // Returns the save problem to show, if any.
+  warning(): Warning | undefined;
+  // Removes an unreadable save. The player has already confirmed.
+  resetSave(): void;
+  muted(): boolean;
+  // Turns the music off or on. Returns the new state.
+  toggleMute(): boolean;
 }
 
 export interface AppHandle {
@@ -35,42 +60,6 @@ export interface AppHandle {
   show(screen: ScreenName): void;
   // Opens the room of one shop. The town screen stays hidden until exit.
   openRoom(shop: ShopId): void;
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  id?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (id) {
-    node.id = id;
-  }
-  return node;
-}
-
-function iconButton(
-  id: string,
-  icon: string,
-  label: string,
-  onClick: (event: MouseEvent) => void,
-  text = "",
-): HTMLButtonElement {
-  const button = element("button", "control", id);
-  button.type = "button";
-  button.setAttribute("aria-label", label);
-  const iconNode = element("span", "icon");
-  iconNode.textContent = icon;
-  iconNode.setAttribute("aria-hidden", "true");
-  button.append(iconNode);
-  if (text) {
-    const textNode = element("span", "label");
-    textNode.textContent = text;
-    button.append(textNode);
-  }
-  button.addEventListener("click", onClick);
-  return button;
 }
 
 // Two screens can have a control at the same position.
@@ -97,14 +86,6 @@ function buildTitleScreen(onStart: () => void): HTMLElement {
   start.classList.add("control-start");
   screen.append(title, start);
   return screen;
-}
-
-interface GroupSpec {
-  category: Category;
-  label: string;
-  icon: string;
-  options: NonEmpty<Option>;
-  showText: boolean;
 }
 
 const FACE_GROUPS: readonly GroupSpec[] = [
@@ -139,94 +120,23 @@ const OUTFIT_GROUP: GroupSpec = {
   showText: true,
 };
 
-const HAIR_GROUPS: readonly GroupSpec[] = [
-  {
-    category: "hairStyle",
-    label: STRINGS.hairStyleGroup,
-    icon: STRINGS.hairStyleGroupIcon,
-    options: HAIR_STYLES,
-    showText: false,
-  },
-  {
-    category: "hairColor",
-    label: STRINGS.hairColorGroup,
-    icon: STRINGS.hairColorGroupIcon,
-    options: HAIR_COLORS,
-    showText: false,
-  },
-];
+const HAIR_STYLE_GROUP: GroupSpec = {
+  category: "hairStyle",
+  label: STRINGS.hairStyleGroup,
+  icon: STRINGS.hairStyleGroupIcon,
+  options: HAIR_STYLES,
+  showText: false,
+};
 
-function cssColor(color: number): string {
-  return `#${color.toString(16).padStart(6, "0")}`;
-}
+const HAIR_COLOR_GROUP: GroupSpec = {
+  category: "hairColor",
+  label: STRINGS.hairColorGroup,
+  icon: STRINGS.hairColorGroupIcon,
+  options: HAIR_COLORS,
+  showText: false,
+};
 
-// One choice button. The check mark shows the choice without color.
-function choiceButton(
-  spec: GroupSpec,
-  option: Option,
-  onClick: () => void,
-): HTMLButtonElement {
-  const button = element(
-    "button",
-    `choice choice-${spec.category}`,
-    `choice-${spec.category}-${option.id}`,
-  );
-  button.type = "button";
-  button.dataset["option"] = option.id;
-  button.setAttribute("aria-label", option.label);
-  const face = element("span", "choice-face");
-  face.setAttribute("aria-hidden", "true");
-  face.textContent = option.icon;
-  if (option.color !== undefined) {
-    face.style.background = cssColor(option.color);
-  }
-  button.append(face);
-  if (spec.showText) {
-    const text = element("span", "label");
-    text.textContent = option.label;
-    button.append(text);
-  }
-  const mark = element("span", "mark");
-  mark.textContent = STRINGS.chosenIcon;
-  mark.setAttribute("aria-hidden", "true");
-  button.append(mark);
-  button.addEventListener("click", onClick);
-  return button;
-}
-
-function markChosen(button: HTMLButtonElement, chosen: boolean): void {
-  button.setAttribute("aria-pressed", String(chosen));
-  button.classList.toggle("chosen", chosen);
-  (button.querySelector(".mark") as HTMLElement).hidden = !chosen;
-}
-
-// Builds one group of choices. refresh() marks the chosen option.
-function buildChoiceGroup(
-  spec: GroupSpec,
-  onChoose: (id: string) => void,
-): { node: HTMLElement; refresh: (id: string) => void } {
-  const node = element("div", `choice-group group-${spec.category}`);
-  node.setAttribute("role", "group");
-  node.setAttribute("aria-label", spec.label);
-  const icon = element("span", "group-icon");
-  icon.textContent = spec.icon;
-  icon.setAttribute("aria-hidden", "true");
-  const row = element("div", "choice-row");
-  const buttons = spec.options.map((option) =>
-    choiceButton(spec, option, () => onChoose(option.id)),
-  );
-  row.append(...buttons);
-  node.append(icon, row);
-  return {
-    node,
-    refresh(id: string): void {
-      const chosen = pick(spec.options, id).id;
-      for (const button of buttons) {
-        markChosen(button, button.dataset["option"] === chosen);
-      }
-    },
-  };
-}
+const HAIR_GROUPS: readonly GroupSpec[] = [HAIR_STYLE_GROUP, HAIR_COLOR_GROUP];
 
 // Builds one choice panel. The returned function shows a look.
 function buildChoicePanel(
@@ -264,7 +174,104 @@ function shopTag(shop: ShopId, className: string): HTMLElement {
   return tag;
 }
 
-function buildRoomScreen(onExit: () => void): {
+interface Mirror {
+  node: HTMLElement;
+  // Shows the saved hair. It drops an unfinished preview.
+  reset(): void;
+}
+
+// The salon mirror. The preview changes only the picture and it is free.
+// Only a confirm changes the character. It buys a new style once.
+// A cancel or an exit drops the preview.
+function buildMirror(actions: AppActions, onBought: () => void): Mirror {
+  const node = element("div", "mirror", "mirror");
+  const panel = element("div", "choice-panel panel-hair", "mirror-panel");
+  let style = "";
+  let color = "";
+  // A character is always confirmed before the player reaches a shop.
+  const saved = (): Look => actions.confirmed() ?? actions.look();
+  const styles = buildChoiceGroup(
+    HAIR_STYLE_GROUP,
+    (id) => change(id, color),
+    "mirror",
+  );
+  const colors = buildChoiceGroup(
+    HAIR_COLOR_GROUP,
+    (id) => change(style, id),
+    "mirror",
+  );
+  const badges = new Map<string, HTMLElement>();
+  for (const button of styles.node.querySelectorAll<HTMLElement>(".choice")) {
+    const badge = element("span", "price");
+    button.append(badge);
+    badges.set(button.dataset["option"] ?? "", badge);
+  }
+  const note = element("p", "mirror-note", "mirror-note");
+  const confirm = iconButton(
+    "mirror-confirm",
+    STRINGS.chosenIcon,
+    STRINGS.confirm,
+    () => {
+      actions.confirmHair(style, color);
+      onBought();
+      paint();
+    },
+  );
+  confirm.classList.add("control-next");
+  const cancel = iconButton(
+    "mirror-cancel",
+    STRINGS.mirror.cancelIcon,
+    STRINGS.mirror.cancel,
+    () => reset(),
+  );
+  cancel.classList.add("control-cancel");
+
+  // The price shows on each new style. An owned style has no badge.
+  function paintBadges(): void {
+    for (const [id, badge] of badges) {
+      const price = actions.hairPrice(id);
+      badge.hidden = price === 0;
+      badge.textContent = `${STRINGS.coinIcon} ${price}`;
+      badge.setAttribute("aria-label", `${STRINGS.mirror.price}: ${price}`);
+    }
+  }
+  // The note shows the price before the confirm. A lock shows a low balance.
+  function paintNote(price: number): void {
+    const lock = `${STRINGS.mirror.lockedIcon} ${STRINGS.mirror.locked}`;
+    note.hidden = price === 0;
+    note.textContent =
+      price > actions.coins() ? lock : `${STRINGS.coinIcon} ${price}`;
+  }
+  function paint(): void {
+    const look = saved();
+    const price = actions.hairPrice(style);
+    const changed = style !== look.hairStyle || color !== look.hairColor;
+    paintBadges();
+    styles.refresh(style);
+    colors.refresh(color);
+    confirm.disabled = !changed || price > actions.coins();
+    cancel.disabled = !changed;
+    paintNote(price);
+    actions.previewHair({ ...look, hairStyle: style, hairColor: color });
+  }
+  function change(nextStyle: string, nextColor: string): void {
+    style = nextStyle;
+    color = nextColor;
+    paint();
+  }
+  function reset(): void {
+    change(saved().hairStyle, saved().hairColor);
+  }
+  panel.append(styles.node, colors.node);
+  node.append(element("div", "mirror-frame"), panel, note, confirm, cancel);
+  return { node, reset };
+}
+
+function buildRoomScreen(
+  onExit: () => void,
+  mirror: Mirror,
+  wardrobe: Wardrobe,
+): {
   screen: HTMLElement;
   show: (shop: ShopId) => void;
 } {
@@ -281,12 +288,15 @@ function buildRoomScreen(onExit: () => void): {
     STRINGS.exit,
   );
   exit.classList.add("control-back");
-  screen.append(icon, name, kind, exit);
+  screen.append(icon, name, kind, mirror.node, wardrobe.node, exit);
   return {
     screen,
     show(shop: ShopId): void {
       const text = STRINGS.shops[shop];
       screen.dataset["shop"] = shop;
+      mirror.node.hidden = shop !== "salon";
+      wardrobe.node.hidden = shop !== "clothes";
+      (shop === "salon" ? mirror : wardrobe).reset();
       icon.textContent = text.icon;
       name.textContent = text.name;
       kind.textContent = text.kind;
@@ -392,18 +402,21 @@ function buildOutfitScreens(actions: AppActions, show: AppHandle["show"]) {
 
   const confirmed = element("section", "screen", "confirmed-screen");
   const name = element("h2", "creator-title");
+  // Shows the name and the choices of a confirmed or restored character.
+  const fill = (look: Look): void => {
+    name.textContent = `${STRINGS.chosenIcon} ${pick(NAMES, look.name).label}`;
+    const labels = [...FACE_GROUPS, ...HAIR_GROUPS, OUTFIT_GROUP].map(
+      ({ category }) => pick(optionsOf(category), look[category]).label,
+    );
+    confirmed.setAttribute("aria-label", labels.join(", "));
+  };
   const confirm = nextButton(
     "confirm-button",
     STRINGS.chosenIcon,
     STRINGS.confirm,
     () => {
       confirm.disabled = true;
-      const look = actions.confirm();
-      name.textContent = `${STRINGS.chosenIcon} ${pick(NAMES, look.name).label}`;
-      const labels = [...FACE_GROUPS, ...HAIR_GROUPS, OUTFIT_GROUP].map(
-        ({ options, category }) => pick(options, look[category]).label,
-      );
-      confirmed.setAttribute("aria-label", labels.join(", "));
+      fill(actions.confirm());
       show("confirmed");
     },
   );
@@ -415,7 +428,12 @@ function buildOutfitScreens(actions: AppActions, show: AppHandle["show"]) {
     () => show("town"),
   );
   confirmed.append(name, town);
-  return { outfit, confirmed };
+  return { outfit, confirmed, fill };
+}
+
+// The balance shows after the first grant, on the confirmed character.
+function hasBalance(screen: ScreenName): boolean {
+  return screen === "confirmed" || screen === "town" || screen === "room";
 }
 
 function isPreview(screen: ScreenName): boolean {
@@ -424,22 +442,47 @@ function isPreview(screen: ScreenName): boolean {
 
 export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   let current: ScreenName = "title";
-  const title = buildTitleScreen(() => show("creator"));
+  const { fill, ...outfitScreens } = buildOutfitScreens(actions, show);
+  // A saved character goes straight to the market square.
+  const title = buildTitleScreen(() => {
+    const saved = actions.confirmed();
+    if (saved) {
+      fill(saved);
+    }
+    show(saved ? "town" : "creator");
+  });
   const { screen: creator, bar } = buildCreatorScreen(
     actions,
     () => show("title"),
     () => show("outfit"),
   );
   const town = buildTownScreen(() => show("confirmed"));
-  const room = buildRoomScreen(() => {
-    // The exit puts the character outside the door. It does not restart the town.
-    showOnly("town");
-    actions.leaveRoom();
-  });
+  const mirror = buildMirror(actions, () => hud.showCoins(actions.coins()));
+  const wardrobe = buildWardrobe(actions, () => hud.showCoins(actions.coins()));
+  const room = buildRoomScreen(
+    () => {
+      // The exit drops an unfinished preview. It does not change the balance.
+      mirror.reset();
+      wardrobe.reset();
+      // The exit puts the character outside the door. It does not restart the town.
+      showOnly("town");
+      actions.leaveRoom();
+    },
+    mirror,
+    wardrobe,
+  );
+  const hud = buildHud(
+    () => {
+      actions.resetSave();
+      hud.showWarning(actions.warning());
+    },
+    () => hud.showMuted(actions.toggleMute()),
+  );
+  hud.showMuted(actions.muted());
   const screens = {
     title,
     creator,
-    ...buildOutfitScreens(actions, show),
+    ...outfitScreens,
     town,
     room: room.screen,
   };
@@ -449,6 +492,8 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
       node.hidden = node !== screens[screen];
     }
     bar.hidden = !isPreview(screen);
+    hud.showCoins(hasBalance(screen) ? actions.coins() : undefined);
+    hud.showWarning(actions.warning());
   };
   function show(screen: ScreenName): void {
     showOnly(screen);
@@ -464,7 +509,7 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
       showOnly("room");
     },
   };
-  root.append(...Object.values(screens), bar);
+  root.append(...Object.values(screens), bar, hud.node);
   show("title");
 
   document.addEventListener("keydown", (event) => {

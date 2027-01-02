@@ -232,7 +232,7 @@ test("tries four outfits, goes back, changes the eyes and confirms all six choic
   for (const id of choices) await page.locator(`#${id}`).click();
   await expectBigAndVisible(page.locator("#outfit-button"));
   await page.locator("#outfit-button").click();
-  await expect(page.locator(".choice-outfit")).toHaveCount(4);
+  await expect(page.locator("#outfit-screen .choice-outfit")).toHaveCount(4);
   await expect(page.locator("#outfit-screen")).not.toContainText(
     /\d|zł|monet/i,
   );
@@ -300,9 +300,15 @@ test("offers six hair styles and eight hair colors as large icons", async ({
   page,
 }) => {
   await openCreator(page);
-  await expect(page.locator(".choice-hairStyle")).toHaveCount(6);
-  await expect(page.locator(".choice-hairColor")).toHaveCount(8);
-  const buttons = page.locator(".choice-hairStyle, .choice-hairColor");
+  await expect(page.locator("#creator-screen .choice-hairStyle")).toHaveCount(
+    6,
+  );
+  await expect(page.locator("#creator-screen .choice-hairColor")).toHaveCount(
+    8,
+  );
+  const buttons = page.locator(
+    "#creator-screen .choice-hairStyle, #creator-screen .choice-hairColor",
+  );
   for (const button of await buttons.all()) {
     await expectBigAndVisible(button);
   }
@@ -318,7 +324,6 @@ for (const style of ["bob", "waves", "buns", "braids", "curls"]) {
   test(`shows the hair style ${style} from the front and the back`, async ({
     page,
   }) => {
-    test.setTimeout(60_000);
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await openCreator(page);
@@ -345,7 +350,6 @@ for (const style of ["bob", "waves", "buns", "braids", "curls"]) {
 test("changes the hair color and keeps the style and the face", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
   await openCreator(page);
   await page.locator("#choice-hairStyle-curls").click();
   await page.locator("#choice-skin-warm").click();
@@ -367,7 +371,6 @@ test("changes the hair color and keeps the style and the face", async ({
 });
 
 test("does not stack hair models after repeated changes", async ({ page }) => {
-  test.setTimeout(60_000);
   await openCreator(page);
   await page.locator("#choice-hairStyle-braids").click();
   const braids = await grabPixels(page);

@@ -7,7 +7,8 @@ import {
   EYES,
   HAIR_COLORS,
   HAIR_STYLES,
-  OUTFITS,
+  EXTRA_OUTFITS,
+  SHOP_OUTFITS,
   SKIN_TONES,
   pick,
 } from "./choices";
@@ -45,7 +46,7 @@ describe("createCharacter", () => {
     }
   });
 
-  it.each(OUTFITS)("keeps the $id outfit low-poly", ({ id }) => {
+  it.each(SHOP_OUTFITS)("keeps the $id outfit low-poly", ({ id }) => {
     const triangles = meshes(
       createCharacter({ ...DEFAULT_LOOK, outfit: id }),
     ).reduce((sum, mesh) => sum + (mesh.geometry.index?.count ?? 0) / 3, 0);
@@ -55,7 +56,7 @@ describe("createCharacter", () => {
   it.each(HAIR_STYLES)("keeps $id and its outlines low-poly", ({ id }) => {
     const look = { ...DEFAULT_LOOK, hairStyle: id, eyes: "sparkle" };
     const model = createCharacter(look);
-    for (const outfit of OUTFITS) {
+    for (const outfit of SHOP_OUTFITS) {
       applyLook(model, { ...look, outfit: outfit.id });
       const triangles = meshes(model).reduce((sum, { geometry }) => {
         const vertices = geometry.index ?? geometry.getAttribute("position");
@@ -243,6 +244,38 @@ describe("applyLook", () => {
   });
 });
 
+describe("shop outfits", () => {
+  // The shapes and the colors of an outfit, without the outline shells.
+  const signature = (id: string): string => {
+    const model = createCharacter({ ...DEFAULT_LOOK, outfit: id });
+    const parts = meshes(named(model, "outfit")).filter(
+      (mesh) => mesh.name !== "outline",
+    );
+    const colors = new Set(
+      parts.map((mesh) =>
+        (mesh.material as THREE.MeshToonMaterial).color.getHex(),
+      ),
+    );
+    return `${parts.length}:${[...colors].sort().join(",")}`;
+  };
+
+  it("gives all eight outfits a different shape or pattern", () => {
+    const all = SHOP_OUTFITS.map(({ id }) => signature(id));
+    expect(new Set(all).size).toBe(8);
+  });
+
+  it.each(EXTRA_OUTFITS)("keeps the $id outfit near the body", ({ id }) => {
+    const model = createCharacter({ ...DEFAULT_LOOK, outfit: id });
+    model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(named(model, "outfit"));
+    expect(box.min.y).toBeGreaterThanOrEqual(-0.01);
+    expect(box.max.y).toBeLessThan(1.3);
+    expect(box.max.x).toBeLessThan(0.6);
+    expect(box.min.x).toBeGreaterThan(-0.6);
+    expect(box.max.z).toBeLessThan(0.5);
+  });
+});
+
 describe("outfits", () => {
   it.each([
     ["sweater", 0.676],
@@ -268,7 +301,7 @@ describe("outfits", () => {
   it("replaces the clothes, frees the old shapes and keeps the skin tone", () => {
     const character = createCharacter();
     const head = named(character, "head");
-    for (const outfit of ["sports", "dress", "overalls", "sweater"]) {
+    for (const { id: outfit } of SHOP_OUTFITS.slice(1)) {
       const old = meshes(named(character, "outfit"));
       let freed = 0;
       for (const mesh of old) {

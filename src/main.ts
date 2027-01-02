@@ -1,9 +1,16 @@
 import * as THREE from "three";
+import { createMusic, createWebPlayer } from "./audio/music";
+import { SAMPLE_RATE, renderLoop } from "./audio/loop";
 import { mountApp, type AppHandle } from "./app";
 import { createDraft } from "./draft";
 import { createPreview } from "./preview";
+import { browserStorage, createSaveStore } from "./save/store";
+import { hairPrice } from "./logic/salon";
+import { outfitPrice } from "./logic/wardrobe";
 import { TOWN } from "./logic/townMap";
 import { createTownView, type TownView } from "./render/townView";
+import type { Look } from "./choices";
+import type { ShopId } from "./logic/shops";
 import { STRINGS } from "./strings";
 import "./style.css";
 
@@ -25,9 +32,27 @@ if (root && viewport) {
   renderer.setPixelRatio(fullRatio);
   renderer.setSize(...sizeOf());
   viewport.appendChild(renderer.domElement);
-  const draft = createDraft();
+  // A saved character comes back. The town always starts on the square.
+  const store = createSaveStore(browserStorage());
+  const draft = createDraft(store.load());
+  // The music starts at the first input. The mute setting has its own key.
+  const music = createMusic(
+    createWebPlayer(window.AudioContext, renderLoop, SAMPLE_RATE),
+    browserStorage(),
+  );
+  for (const type of ["pointerdown", "keydown"]) {
+    document.addEventListener(type, () => music.unlock(), { once: true });
+  }
+  preview.setLook(draft.look());
   // The town builds on the first visit. The title screen opens faster.
   let town: TownView | undefined;
+  // The shop that is open. A shop room shows the preview scene.
+  let shop: ShopId | undefined;
+  // Browser tests compare the look in a shop with the look in the town.
+  const tagLook = (look: Look): void => {
+    viewport.dataset["hair"] = `${look.hairStyle},${look.hairColor}`;
+    viewport.dataset["outfit"] = look.outfit;
+  };
   const app: AppHandle = mountApp(root, {
     turnBy: (steps) => preview.turnBy(steps),
     look: () => draft.look(),
@@ -36,28 +61,82 @@ if (root && viewport) {
       preview.setLook(draft.look());
       return draft.look();
     },
-    confirm: () => draft.confirm().look,
+    confirm() {
+      const character = draft.confirm();
+      store.save(character);
+      return character.look;
+    },
+    confirmed: () => draft.confirmed()?.look,
+    hairPrice: (style) => hairPrice(draft.confirmed(), style),
+    previewHair(look) {
+      preview.setLook(look);
+      tagLook(look);
+    },
+    outfitPrice: (outfit) => outfitPrice(draft.confirmed(), outfit),
+    previewOutfit(look) {
+      preview.setLook(look);
+      tagLook(look);
+    },
+    wearOutfit(outfit) {
+      const character = draft.wear(outfit);
+      if (character) {
+        store.save(character);
+        town?.setLook(character.look);
+      }
+      return character?.look;
+    },
+    confirmHair(style, color) {
+      const character = draft.restyle(style, color);
+      if (character) {
+        store.save(character);
+        town?.setLook(character.look);
+      }
+      return character?.look;
+    },
+    coins: () => draft.confirmed()?.coins ?? 0,
+    warning: () => store.warning(),
+    resetSave: () => store.reset(),
+    muted: () => music.muted(),
+    toggleMute() {
+      music.setMuted(!music.muted());
+      return music.muted();
+    },
     enterTown() {
       const character = draft.confirmed();
       if (!character) return;
-      town ??= createTownView(...sizeOf(), TOWN, (shop) => {
-        app.openRoom(shop);
+      town ??= createTownView(...sizeOf(), TOWN, (opened) => {
+        shop = opened;
+        // The mirror shows the front of the character.
+        preview.faceFront();
+        app.openRoom(opened);
         setSceneLabel();
       });
       town.setLook(character.look);
+      tagLook(character.look);
       const view = new URLSearchParams(window.location.search).get("view");
       town.setOverhead(view === "overhead");
       town.toSquare();
       town.visit(view);
     },
-    leaveRoom: () => town?.leaveRoom(),
+    leaveRoom() {
+      shop = undefined;
+      town?.leaveRoom();
+      const character = draft.confirmed();
+      if (character) {
+        preview.setLook(character.look);
+        tagLook(character.look);
+      }
+    },
   });
   const inTown = (): TownView | undefined =>
     app.current() === "town" ? town : undefined;
   const setSceneLabel = (): void => {
     const labels = {
       town: STRINGS.townSceneLabel,
-      room: STRINGS.roomSceneLabel,
+      room:
+        shop === "clothes"
+          ? STRINGS.wardrobeSceneLabel
+          : STRINGS.mirrorSceneLabel,
       title: STRINGS.sceneLabel,
       creator: STRINGS.sceneLabel,
       outfit: STRINGS.sceneLabel,
@@ -120,11 +199,15 @@ if (root && viewport) {
 
   // One animation loop drives the whole game.
   let lastTime = 0;
+  let frameCount = 0;
   const loop = (time: number): void => {
     const delta = Math.min((time - lastTime) / 1000, 0.1);
     lastTime = time;
-    // The town is drawn behind a room. It does not move while a room is open.
-    const active = inTown() ?? (app.current() === "room" ? town : undefined);
+    // Browser tests count frames. A frame count does not depend on CI speed.
+    frameCount += 1;
+    viewport.dataset["frame"] = String(frameCount);
+    // A shop room shows the preview scene. The town stands still behind it.
+    const active = inTown();
     setSceneLabel();
     if (active) {
       stepTown(active, delta);
@@ -132,6 +215,10 @@ if (root && viewport) {
       viewport.dataset["pos"] =
         `${active.walker.x.toFixed(1)},${active.walker.z.toFixed(1)}`;
       viewport.dataset["heading"] = active.walker.heading.toFixed(2);
+      // The end of the click route. It is empty when the walk is over.
+      viewport.dataset["target"] = active.target.visible
+        ? `${active.target.position.x.toFixed(1)},${active.target.position.z.toFixed(1)}`
+        : "";
     } else {
       setResolution(fullRatio);
       preview.step(delta);

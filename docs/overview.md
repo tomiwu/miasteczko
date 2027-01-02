@@ -24,6 +24,100 @@ The confirmed character stayed on the pedestal until the player opened the town.
 The game keeps the character and all four free outfits in memory.
 After deployment, check the live revision and record the result.
 
+### Save
+
+The first confirmation gives 30 coins once.
+It marks the chosen hair style and the four start outfits as owned.
+The game shows the balance with a coin icon.
+
+The game keeps one versioned record in the localStorage key `miasteczko.save`.
+The record has a limit of 64 KiB.
+The game writes it only after a confirmed change.
+The record does not keep a position.
+A player with a saved character starts on the market square after a reload.
+
+### Salon mirror
+
+The hair salon opens a mirror view. It shows the confirmed character first.
+The player can try the six creator hair styles and the eight colors.
+A price badge with a coin icon shows on each style that the player does not own.
+A new style costs 2 coins once. A color is free.
+
+A preview changes only the mirror picture. It never changes the balance.
+The price shows on the style and in a note before the confirm.
+The confirm button keeps the hair in the town and in the save.
+A new style costs 2 coins once. It joins the owned styles in the same change as the new balance and the new hair.
+The game saves the whole result. An owned style and a color cost nothing.
+A balance below the price locks the confirm button, and the game changes nothing.
+The cancel button and the exit button drop an unfinished preview. They are free.
+One rule in `src/logic/purchase.ts` takes the balance, the owned IDs, an item ID and a price.
+It gives the same result for a double click: the second confirm finds an owned style and charges nothing.
+The `e2e/mirror.spec.ts` test checks preview, cancel, exit, a free confirm and a reload.
+The `e2e/buy.spec.ts` test buys all five new styles from a fresh save and checks that 20 coins remain.
+It also checks a double click, a free owned style and a reload.
+It compares the hair in the mirror with the hair of the town character.
+After deployment, check the mirror on the live site and record the result.
+
+### Fitting room
+
+The clothes shop opens a fitting room. It shows the confirmed character first, in the 3D preview.
+The player can try eight outfits: the four start outfits and four extra outfits.
+The extra outfits are a striped shirt with short trousers, a hoodie, a check skirt and a yellow coat.
+Each one has its own shape or pattern.
+Every outfit button shows a heart when the player owns the outfit, or a price of 4 coins when the player does not.
+The note under the mirror shows the name of the outfit with the same heart or price.
+
+A preview changes only the 3D character. It never changes the balance or the save.
+The note shows the price before the confirm. A lock shows a low balance.
+The confirm button wears the outfit and keeps it in the town and in the save.
+A new outfit costs 4 coins once. The outfit, the look and the balance change together.
+The game saves the whole result. An owned outfit is free, so a second visit can wear any owned outfit.
+A low balance keeps a new outfit as a preview. Exact funds are enough.
+The cancel button and the exit button drop an unfinished preview. They are free.
+The rules are in `src/logic/wardrobe.ts`. The price uses the shared rule in `src/logic/purchase.ts`.
+The creator offers the four start outfits only, so a new character never starts in an extra outfit.
+The `e2e/wardrobe.spec.ts` test previews all eight outfits and checks that the balance stays the same.
+It captures the shop view, wears an owned outfit and checks the town after a reload.
+
+### Full MVP path check
+
+The `e2e/mvp.spec.ts` test runs the release build in Playwright.
+It starts a new character with 30 coins, walks to the salon and the shop,
+and buys one hair style and one outfit. It reloads at the square and checks both changes and 24 coins.
+Then it buys all other styles and outfits and checks 4 coins and the save.
+It wears a start outfit for free on a second visit, reloads and captures the final town view.
+
+### Live check
+
+After the first deployment, open the live site in a fresh browser profile and repeat this path.
+Check the town, the mirror, the fitting room, both purchases, the reload and the balance of 24 coins.
+Then buy the rest and check the balance of 4 coins.
+Live result: not recorded yet. The deployment has not run for this change.
+Record the revision and the result here after the deployment.
+
+### Sound
+
+The game makes one calm music loop in code. It uses no audio file and no network.
+The loop starts after the first pointer or key input, unless the player muted it.
+One mute button is visible on every screen, in the top left corner of the HUD.
+The mute setting has its own localStorage key, `miasteczko.muted`.
+It works before the first save exists and it stays when a save is unreadable.
+A screen change never starts or stops the music. Only the first input and the mute button do.
+The game has no sound cue, so no cue is lost when the sound is off.
+The tests use an in-memory audio fake and check that only one loop plays.
+
+| Case | Result |
+| --- | --- |
+| No record | The player makes a character. |
+| Record from version 0 | The game adds the free items and keeps the balance. It gives no coins. |
+| Invalid, too large or unknown version | The game keeps the record. The player plays in memory. |
+| Player confirms a reset | The game removes the unreadable record. |
+| Storage fails or is full | The game shows a warning icon. The player plays in memory. |
+
+The game does not send the save. The `e2e/save.spec.ts` test checks this.
+After deployment, open the live site in a fresh browser profile.
+Check the save, the balance and the restored character, and record the result.
+
 ## Home after the MVP
 
 Start Home only when the town map and the full MVP path are complete.

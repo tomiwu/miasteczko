@@ -113,6 +113,12 @@ body,
   left: 24px;
 }
 
+.control-mute {
+  position: absolute;
+  top: 24px;
+  left: 136px;
+}
+
 .icon {
   font-size: 1.2em;
 }
@@ -331,4 +337,139 @@ body,
 
 .room-kind {
   font-size: 36px;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.coin-balance,
+.save-warning {
+  position: absolute;
+  left: 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 24px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 32px;
+  font-weight: bold;
+}
+
+.coin-balance {
+  bottom: 32px;
+  min-height: 64px;
+}
+
+.save-warning {
+  bottom: 112px;
+  border: 4px solid #ff8fb1;
+  font-size: 24px;
+}
+
+.save-warning .control {
+  min-height: 64px;
+  font-size: 24px;
+  padding: 0 24px;
+}
+
+/* The mirror and the fitting room show the 3D character. The room is clear. */
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) {
+  justify-content: flex-start;
+  background: transparent;
+}
+
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) #room-exit .label,
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) .room-icon,
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) .room-kind {
+  display: none;
+}
+
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) .room-name {
+  margin-top: 24px;
+  padding: 8px 32px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.85);
+  font-size: 36px;
+}
+
+.mirror {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mirror-frame {
+  position: absolute;
+  top: 120px;
+  bottom: 24px;
+  left: 50%;
+  width: 400px;
+  transform: translateX(-50%);
+  border: 14px solid #f2c94c;
+  border-radius: 230px 230px 32px 32px;
+  box-shadow:
+    0 0 0 6px #ffffff,
+    inset 0 0 0 6px #ffffff;
+}
+
+.mirror .group-hairStyle .choice-row {
+  gap: 28px 12px;
+}
+
+/* The fitting room has eight outfits in two columns. */
+.wardrobe .group-outfit {
+  padding: 24px 28px;
+}
+
+.wardrobe .group-outfit .choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 32px 16px;
+}
+
+.wardrobe .choice-outfit {
+  justify-content: center;
+  min-height: 72px;
+  padding: 0 16px;
+}
+
+.price {
+  position: absolute;
+  bottom: -20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 8px;
+  border-radius: 12px;
+  background: #ffffff;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.mirror-note {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 24px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.control-cancel {
+  position: absolute;
+  right: 136px;
+  bottom: 32px;
+  color: #3c2a4d;
+}
+
+.control:disabled {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
 }

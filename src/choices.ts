@@ -76,6 +76,7 @@ export const HAIR_COLORS: NonEmpty<HairColorOption> = [
   { id: "mint", label: STRINGS.hairColors.mint, icon: "", color: 0x8fdcbc },
 ];
 
+// The four start outfits. The player owns them from the first confirmation.
 export const OUTFITS = [
   { id: "sweater", ...STRINGS.outfits.sweater },
   { id: "sports", ...STRINGS.outfits.sports },
@@ -83,13 +84,23 @@ export const OUTFITS = [
   { id: "overalls", ...STRINGS.outfits.overalls },
 ] as const;
 
+// The four outfits that only the shop sells.
+export const EXTRA_OUTFITS = [
+  { id: "stripes", ...STRINGS.extraOutfits.stripes },
+  { id: "hoodie", ...STRINGS.extraOutfits.hoodie },
+  { id: "plaid", ...STRINGS.extraOutfits.plaid },
+  { id: "raincoat", ...STRINGS.extraOutfits.raincoat },
+] as const;
+
+export const SHOP_OUTFITS = [...OUTFITS, ...EXTRA_OUTFITS] as const;
+
 const OPTIONS: Record<Category, NonEmpty<Option>> = {
   name: NAMES,
   skin: SKIN_TONES,
   eyes: EYES,
   hairStyle: HAIR_STYLES,
   hairColor: HAIR_COLORS,
-  outfit: OUTFITS,
+  outfit: SHOP_OUTFITS,
 };
 
 export const DEFAULT_LOOK: Look = {
