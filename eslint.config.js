@@ -66,5 +66,20 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // A scratch probe reads a file outside the repository. It fails on
+    // every other machine. Keep scratch files out of the repository.
+    files: ["src/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[value=/^\\/tmp\\//]",
+          message:
+            "Do not read a file from /tmp in the source. Keep scratch files out of the repository.",
+        },
+      ],
+    },
+  },
   eslintConfigPrettier,
 );
