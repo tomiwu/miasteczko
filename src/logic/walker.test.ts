@@ -268,3 +268,62 @@ describe("router limits", () => {
     expect(walkTo(broken, walker, TOWN.spawn)).toBe(false);
   });
 });
+
+describe("walking speed and frame rate", () => {
+  // A fixed input sequence. Each part lasts a whole number of frames at each rate.
+  const SEQUENCE: [Controls, number][] = [
+    [FORWARD, 0.5],
+    [{ forward: 0, turn: -1 }, 0.5],
+    [FORWARD, 0.5],
+    [{ forward: -1, turn: 0 }, 0.5],
+    [IDLE, 0.5],
+  ];
+
+  function play(fps: number): Walker {
+    const walker = createWalker(terrain);
+    for (const [controls, seconds] of SEQUENCE) {
+      for (let i = 0; i < seconds * fps; i += 1) {
+        stepWalker(terrain, walker, controls, 1 / fps);
+      }
+    }
+    return walker;
+  }
+
+  it("ends the key sequence at the same place at 30, 60 and 144 frames a second", () => {
+    const slow = play(30);
+    expect(distance(slow, TOWN.spawn)).toBeGreaterThan(3);
+    for (const fps of [60, 144]) {
+      const fast = play(fps);
+      expect(distance(fast, slow)).toBeLessThan(1e-6);
+      expect(angleDelta(fast.heading, slow.heading)).toBeCloseTo(0, 6);
+    }
+  });
+
+  it("walks one click route in the same time at two frame rates", () => {
+    const door = TOWN.landmarks[0]!.door;
+    const arrive = (fps: number): number => {
+      const walker = createWalker(terrain);
+      walkTo(router, walker, door);
+      let frames = 0;
+      while (walker.route.length > 0 && frames < fps * 120) {
+        stepWalker(terrain, walker, IDLE, 1 / fps);
+        frames += 1;
+      }
+      expect(distance(walker, door)).toBeLessThan(0.01);
+      return frames / fps;
+    };
+    expect(Math.abs(arrive(30) - arrive(60))).toBeLessThan(0.1);
+  });
+
+  it("stops on arrival and stays on the target", () => {
+    const walker = createWalker(terrain);
+    walkTo(router, walker, { x: walker.x - 10, z: walker.z });
+    const goal = walker.route.at(-1)!;
+    follow(walker);
+    const end = { x: walker.x, z: walker.z };
+    run(walker, IDLE, 1);
+    expect(walker.route).toEqual([]);
+    expect(distance(walker, end)).toBe(0);
+    expect(distance(walker, goal)).toBeLessThan(0.01);
+  });
+});

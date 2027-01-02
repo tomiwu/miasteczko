@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
 import { distance, type Point } from "../logic/geometry";
-import { clearLine } from "../logic/path";
+import { clearLine, deckEnds } from "../logic/path";
 import { TRIGGER_RADIUS, buildShops } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
 import { TOWN, bankSide } from "../logic/townMap";
@@ -370,5 +370,55 @@ describe("town view shop doors", () => {
     }
     expect(signs[0]!.children).toHaveLength(5);
     expect(signs[1]!.children).toHaveLength(4);
+  });
+});
+
+describe("town view click target", () => {
+  const rings = (): boolean => view.target.visible;
+
+  it("shows the ring at the end of the route and hides it on arrival", () => {
+    view.toSquare();
+    view.step(0);
+    expect(rings()).toBe(false);
+    expect(view.click(0, -0.4)).toBe(true);
+    const goal = view.walker.route.at(-1)!;
+    expect(rings()).toBe(true);
+    expect(view.target.position.x).toBeCloseTo(goal.x);
+    expect(view.target.position.z).toBeCloseTo(goal.z);
+    expect(view.target.position.y).toBeGreaterThan(0);
+    view.step(1 / 60);
+    expect(rings()).toBe(true);
+    for (let i = 0; i < 1800 && view.walker.route.length > 0; i += 1) {
+      view.step(1 / 60);
+    }
+    expect(rings()).toBe(false);
+    expect(distance(view.walker, goal)).toBeLessThan(0.01);
+  });
+
+  it("hides the ring when an arrow key cancels the walk", () => {
+    view.toSquare();
+    view.click(0, -0.4);
+    expect(rings()).toBe(true);
+    view.press("ArrowLeft", true);
+    view.step(1 / 60);
+    view.press("ArrowLeft", false);
+    expect(rings()).toBe(false);
+  });
+
+  it("puts the ring on the deck of a bridge", () => {
+    view.toSquare();
+    const bridge = TOWN.crossings[0]!;
+    const [deck] = deckEnds(bridge);
+    Object.assign(view.walker, { route: [{ x: deck!.x, z: deck!.z }] });
+    view.step(0);
+    expect(view.target.position.y).toBeGreaterThan(DECK_HEIGHT);
+    view.toSquare();
+  });
+
+  it("hides the ring when the character leaves a shop", () => {
+    view.toSquare();
+    view.click(0, -0.4);
+    view.leaveRoom();
+    expect(rings()).toBe(false);
   });
 });

@@ -73,11 +73,27 @@ it("starts each town visit on the square and sends input to the active scene", a
   frame(400);
   expect(position()).toBe(stopped);
   key("keyup", "ArrowUp");
+  // A press on a control is not a walk command. The ring stays hidden.
+  document.getElementById("town-back")!.dispatchEvent(
+    new MouseEvent("pointerdown", {
+      bubbles: true,
+      clientX: 640,
+      clientY: 330,
+    }),
+  );
+  frame(450);
+  expect(viewport.dataset["target"]).toBe("");
   viewport.dispatchEvent(
     new MouseEvent("pointerdown", { clientX: 640, clientY: 330 }),
   );
   frame(500);
   expect(position()).not.toBe(stopped);
+  expect(viewport.dataset["target"]).toMatch(/^-?\d+\.\d,-?\d+\.\d$/);
+  // An arrow key ends the walk and hides the ring.
+  key("keydown", "ArrowLeft");
+  frame(520);
+  key("keyup", "ArrowLeft");
+  expect(viewport.dataset["target"]).toBe("");
   // A walk into a shop door opens its room and stops the town.
   const shop = buildShops(TOWN)[0]!;
   Object.assign(made!.walker, { x: shop.exit.x, z: shop.exit.z });

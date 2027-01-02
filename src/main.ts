@@ -116,6 +116,10 @@ if (root && viewport) {
       viewport.dataset["pos"] =
         `${active.walker.x.toFixed(1)},${active.walker.z.toFixed(1)}`;
       viewport.dataset["heading"] = active.walker.heading.toFixed(2);
+      // The end of the click route. It is empty when the walk is over.
+      viewport.dataset["target"] = active.target.visible
+        ? `${active.target.position.x.toFixed(1)},${active.target.position.z.toFixed(1)}`
+        : "";
     } else {
       preview.step(delta);
       renderer.render(preview.scene, preview.camera);
