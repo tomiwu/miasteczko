@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { applyLook, createCharacter } from "../character";
 import type { Look } from "../choices";
 import { boxContains, strip, type Point } from "../logic/geometry";
+import type { OtherCharacter } from "../logic/otherCharacter";
 import { createRouter } from "../logic/path";
 import { buildShops, createDoorTracker, type ShopId } from "../logic/shops";
+import { createCrowd } from "../logic/townsfolk";
 import { createTerrain } from "../logic/terrain";
 import {
   TOWN,
@@ -18,6 +20,7 @@ import {
   type Controls,
   type Walker,
 } from "../logic/walker";
+import { createOthers } from "./others";
 import {
   buildOverheadMarks,
   buildTownScene,
@@ -49,6 +52,8 @@ export interface TownView {
   camera: THREE.PerspectiveCamera;
   walker: Walker;
   character: THREE.Group;
+  // The townspeople. Each one is a generic character for the renderer.
+  others(): readonly OtherCharacter[];
   // The ring on the end of a click route. It is hidden when there is no route.
   target: THREE.Object3D;
   press(key: string, down: boolean): void;
@@ -127,6 +132,12 @@ export function createTownView(
   scene.add(marks);
   const character = createCharacter();
   scene.add(character);
+  const crowd = createCrowd(terrain, router);
+  const heightAt = (p: Point): number =>
+    onBridge(map, p) || boxContains(map.castleApproach, p) ? DECK_HEIGHT : 0;
+  const others = createOthers(heightAt);
+  scene.add(others.group);
+  let clock = 0;
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.72, 16).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({
@@ -149,8 +160,6 @@ export function createTownView(
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-  const heightAt = (p: Point): number =>
-    onBridge(map, p) || boxContains(map.castleApproach, p) ? DECK_HEIGHT : 0;
   // The ring stays on the last route point until the walker arrives.
   const placeTarget = (): void => {
     const goal = walker.route.at(-1);
@@ -209,12 +218,15 @@ export function createTownView(
     } else {
       placeCamera();
     }
+    // The bubbles face the camera, so the camera moves first.
+    others.update(crowd.people, clock, camera);
   };
   const view: TownView = {
     scene,
     camera,
     walker,
     character,
+    others: () => crowd.people,
     target,
     press(key, down): void {
       if (down && !doors.open()) {
@@ -261,6 +273,8 @@ export function createTownView(
         return;
       }
       stepWalker(terrain, walker, controlsFrom(keys), deltaSeconds);
+      crowd.step(deltaSeconds, walker);
+      clock += deltaSeconds;
       place();
       const entered = doors.update(walker);
       if (entered) {

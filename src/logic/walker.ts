@@ -66,10 +66,15 @@ function stepKeys(
   );
 }
 
-function stepRoute(terrain: Terrain, walker: Walker, dt: number): void {
+function stepRoute(
+  terrain: Terrain,
+  walker: Walker,
+  dt: number,
+  speed: number,
+): void {
   const goal = walker.route[0] as Point;
   const remaining = Math.max(distance(walker, goal), 1e-6);
-  const length = Math.min(remaining, WALK_SPEED * dt);
+  const length = Math.min(remaining, speed * dt);
   const dx = goal.x - walker.x;
   const dz = goal.z - walker.z;
   const wanted = Math.atan2(dx, dz);
@@ -92,17 +97,19 @@ export function isWalking(walker: Walker, controls: Controls): boolean {
 }
 
 // Advances the walker. A key press cancels a click route.
+// A route walk uses the given speed. A townsperson walks slower than the player.
 export function stepWalker(
   terrain: Terrain,
   walker: Walker,
   controls: Controls,
   dt: number,
+  speed = WALK_SPEED,
 ): void {
   if (controls.forward !== 0 || controls.turn !== 0) {
     walker.route = [];
     stepKeys(terrain, walker, controls, dt);
   } else if (walker.route.length > 0) {
-    stepRoute(terrain, walker, dt);
+    stepRoute(terrain, walker, dt, speed);
   }
 }
 

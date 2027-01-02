@@ -216,6 +216,12 @@ if (root && viewport) {
       viewport.dataset["pos"] =
         `${active.walker.x.toFixed(1)},${active.walker.z.toFixed(1)}`;
       viewport.dataset["heading"] = active.walker.heading.toFixed(2);
+      // The exact townspeople positions. Browser tests check them against walls.
+      // A rounded position can be in a wall when the townsperson is not.
+      viewport.dataset["crowd"] = active
+        .others()
+        .map((o) => `${o.x},${o.z}`)
+        .join(";");
       // The end of the click route. It is empty when the walk is over.
       viewport.dataset["target"] = active.target.visible
         ? `${active.target.position.x.toFixed(1)},${active.target.position.z.toFixed(1)}`
