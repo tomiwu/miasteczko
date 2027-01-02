@@ -44,10 +44,17 @@ A price badge with a coin icon shows on each style that the player does not own.
 A new style costs 2 coins once. A color is free.
 
 A preview changes only the mirror picture. It never changes the balance.
-The confirm button works for an owned style with any color. It keeps the hair in the town and in the save.
-A style that the player does not own stays in preview. Buying is not available yet.
-The cancel button and the exit button drop an unfinished preview.
+The price shows on the style and in a note before the confirm.
+The confirm button keeps the hair in the town and in the save.
+A new style costs 2 coins once. It joins the owned styles in the same change as the new balance and the new hair.
+The game saves the whole result. An owned style and a color cost nothing.
+A balance below the price locks the confirm button, and the game changes nothing.
+The cancel button and the exit button drop an unfinished preview. They are free.
+One rule in `src/logic/purchase.ts` takes the balance, the owned IDs, an item ID and a price.
+It gives the same result for a double click: the second confirm finds an owned style and charges nothing.
 The `e2e/mirror.spec.ts` test checks preview, cancel, exit, a free confirm and a reload.
+The `e2e/buy.spec.ts` test buys all five new styles from a fresh save and checks that 20 coins remain.
+It also checks a double click, a free owned style and a reload.
 It compares the hair in the mirror with the hair of the town character.
 After deployment, check the mirror on the live site and record the result.
 

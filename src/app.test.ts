@@ -599,15 +599,67 @@ describe("salon mirror", () => {
     expect(document.getElementById("coin-count")?.textContent).toBe("17");
   });
 
-  it("keeps an unowned style in preview and shows a lock", () => {
+  it("shows the price before a confirm and charges nothing in preview", () => {
     openMirror();
     click("mirror-hairStyle-braids");
     expect(previews.at(-1)).toBe("braids,blue");
-    expect(document.getElementById("mirror-note")?.hidden).toBe(false);
-    expect(disabled("mirror-confirm")).toBe(true);
+    const note = option("mirror-note");
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe(`${STRINGS.coinIcon} 2`);
+    expect(disabled("mirror-confirm")).toBe(false);
     expect(disabled("mirror-cancel")).toBe(false);
+    expect(confirmHair).not.toHaveBeenCalled();
+    expect(option("coin-count").textContent).toBe("17");
+  });
+
+  it("buys a new style once and a double click does not charge twice", () => {
+    openMirror();
+    click("mirror-hairStyle-braids");
+    click("mirror-confirm");
+    click("mirror-confirm");
+    expect(confirmHair).toHaveBeenCalledTimes(1);
+    expect(confirmHair).toHaveBeenCalledWith("braids", "blue");
+    expect(option("coin-count").textContent).toBe("15");
+    expect(option("mirror-note").hidden).toBe(true);
+    expect(
+      option("mirror-hairStyle-braids").querySelector(".price"),
+    ).toHaveProperty("hidden", true);
+    expect(disabled("mirror-confirm")).toBe(true);
+    expect(previews.at(-1)).toBe("braids,blue");
+  });
+
+  it("uses the same button twice without a disabled guard", () => {
+    openMirror();
+    click("mirror-hairStyle-braids");
+    const button = option("mirror-confirm") as HTMLButtonElement;
+    button.click();
+    button.disabled = false;
+    button.click();
+    expect(option("coin-count").textContent).toBe("15");
+  });
+
+  it("locks a style when the balance is too low", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const actions = makeActions(vi.fn(), undefined, undefined, {
+      ...saved,
+      coins: 1,
+    });
+    confirmHair = vi.spyOn(actions, "confirmHair");
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      actions,
+    );
+    app.show("town");
+    app.openRoom("salon");
+    click("mirror-hairStyle-braids");
+    expect(option("mirror-note").textContent).toBe(
+      `${STRINGS.mirror.lockedIcon} ${STRINGS.mirror.locked}`,
+    );
+    expect(disabled("mirror-confirm")).toBe(true);
     click("mirror-confirm");
     expect(confirmHair).not.toHaveBeenCalled();
+    click("mirror-hairStyle-curls");
+    expect(disabled("mirror-confirm")).toBe(false);
   });
 
   it("drops the preview on cancel and stays in the mirror", () => {
