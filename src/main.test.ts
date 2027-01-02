@@ -6,11 +6,12 @@ import type { TownView } from "./render/townView";
 import { STRINGS } from "./strings";
 
 // Use the real input handlers and camera. Only the WebGL device is absent.
+const setPixelRatio = vi.fn();
 vi.mock("three", async (load) => ({
   ...(await load<typeof import("three")>()),
   WebGLRenderer: class {
     domElement = document.createElement("canvas");
-    setPixelRatio = vi.fn();
+    setPixelRatio = setPixelRatio;
     setSize = vi.fn();
     render(_scene: Scene, camera: Camera) {
       camera.updateMatrixWorld();
@@ -106,5 +107,14 @@ it("starts each town visit on the square and sends input to the active scene", a
   click("#town-button");
   frame(700);
   expect(position()).toBe(square);
+  // Keep full detail at 60 FPS. Reduce the load only after a slow turn.
+  key("keydown", "ArrowLeft");
+  for (let i = 1; i <= 32; i++) frame(700 + i * 16);
+  expect(setPixelRatio).toHaveBeenCalledTimes(1);
+  for (let i = 1; i <= 64; i++) frame(1212 + i * 80);
+  expect(setPixelRatio).toHaveBeenLastCalledWith(0.5);
+  key("keyup", "ArrowLeft");
+  frame(6400);
+  expect(setPixelRatio).toHaveBeenLastCalledWith(1);
   vi.restoreAllMocks();
 });

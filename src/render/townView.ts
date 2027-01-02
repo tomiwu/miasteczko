@@ -98,7 +98,7 @@ export function createTownView(
   const keys = new Set<string>();
   const doors = createDoorTracker(buildShops(map));
   const scene = new THREE.Scene();
-  const haze = new THREE.Fog(0xbfeaff, 32, 88);
+  const haze = new THREE.Fog(0xbfeaff, 32, 48);
   scene.background = haze.color;
   scene.fog = haze;
   scene.add(new THREE.HemisphereLight(0xfffaff, 0xe3d5ff, 1.25));

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { boxesOverlap, strip, type Box, type Point } from "../logic/geometry";
 import { buildShops, type ShopId } from "../logic/shops";
 import { banksAt } from "../logic/river";
@@ -226,6 +227,11 @@ function ringPoints(map: TownMap): Point[] {
   return points.filter((p) => !inRiver(map, p));
 }
 
+// Merge fixed ground details once. Software renderers can draw each instance separately.
+function plane(width: number, depth: number) {
+  return new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
+}
+
 // The water between the two banks.
 function buildRiver(map: TownMap): THREE.Mesh {
   const west = map.river.map((row) => new THREE.Vector2(row.west, -row.z));
@@ -236,23 +242,18 @@ function buildRiver(map: TownMap): THREE.Mesh {
     new THREE.MeshToonMaterial({ color: 0x43addb }),
   );
   mesh.position.y = 0.06;
-  const ripples = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(1, 0.14).rotateX(-Math.PI / 2),
-    new THREE.MeshToonMaterial({ color: 0x92e2ef }),
-    350,
-  );
-  for (let i = 0; i < ripples.count; i++) {
+  const ripples = Array.from({ length: 350 }, (_, i) => {
     const z = map.bounds.minZ + i * 0.67;
     const { west, east } = banksAt(map.river, z);
     const x = west + 1 + (east - west - 2) * ((i * 0.618) % 1);
-    ripples.setMatrixAt(
-      i,
-      new THREE.Matrix4()
-        .makeScale(0.5 + (i % 3) * 0.6, 1, 1)
-        .setPosition(x, 0.01, z),
-    );
-  }
-  mesh.add(ripples);
+    return plane(0.5 + (i % 3) * 0.6, 0.14).translate(x, 0.01, z);
+  });
+  mesh.add(
+    new THREE.Mesh(
+      mergeGeometries(ripples),
+      new THREE.MeshToonMaterial({ color: 0x92e2ef }),
+    ),
+  );
   return mesh;
 }
 
@@ -270,43 +271,40 @@ function shade(map: TownMap, trees: Point[]) {
     ...trees.map((p) => ({ ...p, hu: 3.7, hv: 3.7, a: 0 })),
     ...solidBoxes({ ...map, trees: [] }),
   ];
-  const mesh = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+  const shadows = boxes.map(({ x, z, hu, hv, a }) =>
+    plane(hu * 2.7 + 1.3, hv * 2.7 + 1.3)
+      .rotateY(-a)
+      .translate(x + hu * 0.35, 0.075, z - hv * 0.46),
+  );
+  return new THREE.Mesh(
+    mergeGeometries(shadows),
     new THREE.MeshToonMaterial({
       map: texture,
       color: 0x493654,
       transparent: true,
       depthWrite: false,
     }),
-    boxes.length,
   );
-  boxes.forEach(({ x, z, hu, hv, a }, i) => {
-    const matrix = new THREE.Matrix4()
-      .makeRotationY(-a)
-      .scale(new THREE.Vector3(hu * 1.35 + 0.65, 1, hv * 1.35 + 0.65));
-    mesh.setMatrixAt(
-      i,
-      matrix.setPosition(x + hu * 0.35, 0.075, z - hv * 0.46),
-    );
-  });
-  return mesh;
 }
 
 function paving(b: Box) {
-  const tiles = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(1.46, 0.96).rotateX(-Math.PI / 2),
-    new THREE.MeshToonMaterial(),
-    700,
-  );
   const colors = [0xffdbb2, 0xffe3bf, 0xffd7ae, 0xffe7cc];
-  for (let i = 0; i < tiles.count; i++) {
+  const parts = Array.from({ length: 700 }, (_, i) => {
     const x = (i % 20) - 9.5;
     const z = Math.floor(i / 20) - 17;
     const border = Math.abs(x) === 8.5 || Math.abs(z) === 16;
     const c = border ? 0xe79977 : colors[(i * 7 + Math.floor(i / 13)) % 4];
-    tiles.setColorAt(i, new THREE.Color(c));
-    tiles.setMatrixAt(i, new THREE.Matrix4().makeTranslation(1.5 * x, 0, z));
-  }
+    const tile = plane(1.46, 0.96).translate(1.5 * x, 0, z);
+    const rgb = new THREE.Color(c).toArray();
+    return tile.setAttribute(
+      "color",
+      new THREE.Float32BufferAttribute([...rgb, ...rgb, ...rgb, ...rgb], 3),
+    );
+  });
+  const tiles = new THREE.Mesh(
+    mergeGeometries(parts),
+    new THREE.MeshToonMaterial({ vertexColors: true }),
+  );
   tiles.scale.set(b.hu / 15, 1, b.hv / 17.5);
   tiles.position.set(b.x, 0.065, b.z);
   tiles.rotation.y = -b.a;
@@ -316,17 +314,18 @@ function paving(b: Box) {
 // The ground, the river and the paths have no outline.
 function buildGround(map: TownMap): THREE.Group {
   const group = new THREE.Group();
+  // Draw the ground after the buildings. Skip the pixels they cover.
+  group.renderOrder = 1;
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2),
+    plane(2000, 2000),
     new THREE.MeshToonMaterial({ color: 0x9dd67c }),
   );
-  // Draw the grass after the buildings and paths. Skip the pixels they cover.
   ground.renderOrder = 1;
   group.add(ground);
   group.add(flat(map.park, 0x85c87a, 0.01));
   group.add(buildRiver(map));
   group.add(flat(map.beach, 0xf7e3a8, 0.03));
-  group.add(flat(map.square, 0xe7b996, 0.03), paving(map.square));
+  group.add(paving(map.square), flat(map.square, 0xe7b996, 0.03));
   for (const path of map.paths) group.add(flat(path, 0xf6dfb6, 0.023));
   const patio = map.protectedAreas.find((a) => a.id === "thermal-park")!;
   group.add(flat(patio.box, 0xffdfb4, 0.019));
@@ -432,7 +431,6 @@ export function buildTownScene(map: TownMap): THREE.Group {
 function mark(box: Box, color: number): THREE.Mesh {
   const mesh = flat(box, color, 0);
   mesh.material = new THREE.MeshBasicMaterial({ color, depthTest: false });
-  mesh.renderOrder = 2;
   return mesh;
 }
 
@@ -443,6 +441,8 @@ export function buildOverheadMarks(
   routes: ReadonlyMap<string, Point[]>,
 ): THREE.Group {
   const group = new THREE.Group();
+  // Three.js sorts groups before it sorts the meshes in each group.
+  group.renderOrder = 2;
   for (const site of map.sites) {
     const color = site.type === "house" ? MARK_HOUSE : MARK_PLOT;
     group.add(mark(site.boundary, color));
