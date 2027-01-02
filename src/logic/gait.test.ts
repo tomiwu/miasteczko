@@ -25,7 +25,7 @@ function play(
 
 // A gait in the middle of a walk, at a fixed phase.
 function at(phase: number): Gait {
-  return { phase, swing: 0.8, breath: 0 };
+  return { phase, swing: 0.5, breath: 0 };
 }
 
 describe("walk cycle phase", () => {
@@ -54,20 +54,6 @@ describe("walk cycle phase", () => {
     expect(play(60, 1, -WALK_SPEED).phase).toBeCloseTo(-fast.phase);
   });
 
-  it.each([STROLL_SPEED, WALK_SPEED])(
-    "moves the standing foot with the ground at speed %d",
-    (speed) => {
-      const gait = play(60, 1, speed);
-      gait.phase = 0;
-      const before = limbPose(gait, 1).leg;
-      stepGait(gait, 0.001, speed);
-      const legLength = 0.6;
-      const foot = ((limbPose(gait, 1).leg - before) / 0.001) * legLength;
-      expect(foot / speed).toBeGreaterThan(0.8);
-      expect(foot / speed).toBeLessThan(1.2);
-    },
-  );
-
   it("stops the swing soon after the character stops", () => {
     const gait = play(60, 1, WALK_SPEED);
     const { phase } = gait;
@@ -82,8 +68,8 @@ describe("walk cycle phase", () => {
 describe("walk pose", () => {
   it("moves the legs apart and each arm against its leg", () => {
     const [left, right] = [-1, 1].map((s) => limbPose(at(Math.PI / 2), s));
-    expect(right!.leg).toBeCloseTo(0.8);
-    expect(left!.leg).toBeCloseTo(-0.8);
+    expect(right!.travel).toBeCloseTo(0.5);
+    expect(left!.travel).toBeCloseTo(-0.5);
     expect(right!.arm).toBeLessThan(0);
     expect(left!.arm).toBeGreaterThan(0);
   });
@@ -93,14 +79,14 @@ describe("walk pose", () => {
       for (const side of [-1, 1]) {
         const now = limbPose(at(phase), side);
         const next = limbPose(at(phase + 0.01), side);
-        expect(now.lift > 0).toBe(next.leg > now.leg);
+        expect(now.lift > 0).toBe(next.travel > now.travel);
       }
     }
   });
 
   it("bounces once for each step", () => {
-    expect(bounceOf(at(0))).toBe(0);
-    expect(bounceOf(at(Math.PI / 2))).toBeGreaterThan(0.03);
+    expect(bounceOf(at(0))).toBeGreaterThan(0.03);
+    expect(bounceOf(at(Math.PI / 2))).toBeCloseTo(0);
     expect(bounceOf(at(1))).toBeCloseTo(bounceOf(at(1 + Math.PI)));
   });
 
@@ -109,7 +95,7 @@ describe("walk pose", () => {
     const sizes: number[] = [];
     for (let i = 0; i < 180; i += 1) {
       stepGait(gait, 1 / 60, 0);
-      expect(Math.abs(limbPose(gait, 1).leg)).toBe(0);
+      expect(Math.abs(limbPose(gait, 1).travel)).toBe(0);
       expect(bounceOf(gait)).toBe(0);
       sizes.push(breathOf(gait));
     }

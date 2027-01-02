@@ -2,13 +2,16 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { createCharacter } from "../character";
 import { DEFAULT_LOOK, SHOP_OUTFITS } from "../choices";
-import { createGait } from "../logic/gait";
+import { createGait, stepGait } from "../logic/gait";
+import { STROLL_SPEED } from "../logic/townsfolk";
+import { WALK_SPEED } from "../logic/walker";
+import { HIP_HEIGHT, SOLE_CENTER, SOLE_REACH } from "../outfit";
 import { mergeFigure } from "./mergeFigure";
 import { applyGait } from "./pose";
 
 const still = createGait();
 // The left foot moves to the front and is in front of the body.
-const walking = { phase: Math.PI * 1.25, swing: 0.8, breath: 0 };
+const walking = { phase: Math.PI * 1.25, swing: 0.5, breath: 0 };
 
 function limb(root: THREE.Object3D, mark: string, side: number): THREE.Box3 {
   root.updateMatrixWorld(true);
@@ -19,6 +22,33 @@ function limb(root: THREE.Object3D, mark: string, side: number): THREE.Box3 {
 }
 
 describe("applyGait", () => {
+  it.each([STROLL_SPEED, WALK_SPEED, -WALK_SPEED])(
+    "keeps the shoe from sliding during a step at speed %d",
+    (speed) => {
+      const model = createCharacter();
+      if (speed === STROLL_SPEED) mergeFigure(model);
+      const leg = model
+        .getObjectByName("outfit")!
+        .children.find((part) => part.userData["leg"] === -1)!;
+      const gait = createGait();
+      stepGait(gait, 1, speed);
+      // Sample the half cycle in which the left shoe touches the ground.
+      const dt = Math.PI / Math.abs(gait.phase) / 8;
+      gait.phase = -Math.sign(speed) * (Math.PI / 2);
+      for (let i = -4; i <= 4; i++) {
+        model.position.z = i * dt * speed;
+        applyGait(model, gait);
+        const edge = SOLE_CENTER + Math.sign(model.position.z) * SOLE_REACH;
+        const contact = leg.localToWorld(
+          new THREE.Vector3(0, -HIP_HEIGHT, edge),
+        );
+        expect(contact.z).toBeCloseTo(edge, 2);
+        expect(contact.y).toBeCloseTo(0, 2);
+        stepGait(gait, dt, speed);
+      }
+    },
+  );
+
   it.each(SHOP_OUTFITS)("swings both legs of the $id outfit", ({ id }) => {
     for (const merge of [false, true]) {
       const model = createCharacter({ ...DEFAULT_LOOK, outfit: id });

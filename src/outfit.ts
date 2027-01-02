@@ -7,6 +7,9 @@ const DENIM = 0x5278ac;
 const GOLD = 0xffce68;
 // A leg turns about this height when the character walks.
 export const HIP_HEIGHT = 0.6;
+export const SOLE_CENTER = 0.04;
+const SOLE_RADIUS = 0.124;
+export const SOLE_REACH = SOLE_RADIUS * 1.5;
 // The angle of an arm that hangs at the side.
 export const ARM_REST = 0.42;
 
@@ -109,9 +112,9 @@ function base(top: number, shoes = WHITE, short = false) {
       ],
       8,
     );
-    const sole = tube(WHITE, 0.124, 0.124, 0.03, 0.015, x);
-    sole.scale.z = 1.5;
-    sole.position.z = 0.04;
+    const sole = tube(WHITE, SOLE_RADIUS, SOLE_RADIUS, 0.03, 0.015, x);
+    sole.scale.z = SOLE_REACH / SOLE_RADIUS;
+    sole.position.z = SOLE_CENTER;
     suit.add(sleeve(side, top, short), hip(side));
     addToLeg(suit, x, outlined(part(shoe, shoes, [x, 0, 0]), 1.035), sole);
   }

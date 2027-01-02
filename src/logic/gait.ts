@@ -1,14 +1,13 @@
 import { distance, type Point } from "./geometry";
 
-// A faster walk has quicker and longer steps. Both grow with the square root of
-// the speed. Together they move the foot on the ground at the walk speed.
-const CADENCE = 5.5;
-const STRIDE = 0.28;
-// The swing starts and stops at this rate, in radians per second.
-const EASE = 5;
-const ARM_SHARE = 0.85;
-const BOUNCE = 0.12;
-const LIFT = 0.13;
+// In half a cycle, the foot goes from +swing to -swing at the walk speed.
+// Both the step length and the step rate grow with the square root of speed.
+const STRIDE = 0.18;
+const CADENCE = Math.PI / (2 * STRIDE);
+const EASE = 3;
+const ARM_SHARE = 1.3;
+const BOUNCE = 0.13;
+const LIFT = 0.2;
 const BREATH_RATE = 2.4;
 const BREATH = 0.012;
 
@@ -16,15 +15,15 @@ const BREATH = 0.012;
 export interface Gait {
   // The angle in the walk cycle. One full turn is two steps.
   phase: number;
-  // The largest leg angle. It is zero when the character stands.
+  // Half the step length. It is zero when the character stands.
   swing: number;
   // The angle in the breath cycle.
   breath: number;
 }
 
-// The pose of one side of the body. A positive angle is to the front.
+// The pose of one side of the body. Positive values are to the front.
 export interface LimbPose {
-  leg: number;
+  travel: number;
   arm: number;
   // The height of the foot above the ground.
   lift: number;
@@ -62,17 +61,20 @@ export function stepGait(gait: Gait, dt: number, speed: number): void {
 // The side is -1 or 1. The arm swings against the leg of the same side.
 // The foot is above the ground while the leg moves to the front.
 export function limbPose(gait: Gait, side: number): LimbPose {
-  const leg = gait.swing * Math.sin(gait.phase) * side;
+  const swing = Math.sin(gait.phase) * side;
+  const lift = Math.cos(gait.phase) * side;
+  // The foot moves at a constant speed on the ground and in an arc in the air.
+  const travel = lift > 0 ? swing : (2 / Math.PI) * Math.asin(swing);
   return {
-    leg,
-    arm: -leg * ARM_SHARE,
-    lift: gait.swing * LIFT * Math.max(0, Math.cos(gait.phase) * side),
+    travel: gait.swing * travel,
+    arm: -gait.swing * swing * ARM_SHARE,
+    lift: gait.swing * LIFT * Math.max(0, lift),
   };
 }
 
 // The height of the body above the ground. It goes up once for each step.
 export function bounceOf(gait: Gait): number {
-  return gait.swing * BOUNCE * Math.abs(Math.sin(gait.phase));
+  return gait.swing * BOUNCE * Math.cos(gait.phase) ** 2;
 }
 
 // The vertical scale of the body. It shows the breath.
