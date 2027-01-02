@@ -45,8 +45,35 @@ describe("withOutfit", () => {
     expect(next?.coins).toBe(0);
   });
 
-  it("refuses an outfit that the player does not own", () => {
-    expect(withOutfit(character, "hoodie")).toBeUndefined();
+  it("buys a new outfit for 4 coins and owns it", () => {
+    const next = withOutfit(character, "hoodie");
+    expect(next?.look.outfit).toBe("hoodie");
+    expect(next?.coins).toBe(26);
+    expect(next?.outfits).toEqual([...character.outfits, "hoodie"]);
+    expect(character.coins).toBe(30);
+  });
+
+  it("buys with exact funds and leaves 0 coins", () => {
+    const next = withOutfit({ ...character, coins: 4 }, "plaid");
+    expect(next?.coins).toBe(0);
+    expect(next?.look.outfit).toBe("plaid");
+  });
+
+  it("refuses a new outfit when the balance is too low", () => {
+    expect(withOutfit({ ...character, coins: 3 }, "hoodie")).toBeUndefined();
+  });
+
+  it("does not charge twice and gives a free change to any owned outfit", () => {
+    const once = withOutfit(character, "hoodie") as Character;
+    const again = withOutfit(once, "hoodie") as Character;
+    expect(again.coins).toBe(26);
+    expect(again.outfits).toHaveLength(5);
+    const back = withOutfit(again, "sweater") as Character;
+    expect(back.coins).toBe(26);
+    expect(withOutfit(back, "hoodie")?.coins).toBe(26);
+  });
+
+  it("refuses an unknown outfit", () => {
     expect(withOutfit(character, "cape")).toBeUndefined();
   });
 });

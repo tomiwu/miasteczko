@@ -7,6 +7,8 @@ export const WALK_WAIT = 60_000;
 export const ROOM_WAIT = 45_000;
 export const OBSTACLE_WAIT = 120_000;
 export const OBSTACLE_TEST_TIME = OBSTACLE_WAIT + 30_000;
+// The full MVP path walks to two shops and buys twelve items.
+export const MVP_TEST_TIME = OBSTACLE_TEST_TIME * 2;
 
 // Makes a character, opens the town and collects page problems.
 export async function openTown(page: Page): Promise<string[]> {

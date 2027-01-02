@@ -458,7 +458,7 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   );
   const town = buildTownScreen(() => show("confirmed"));
   const mirror = buildMirror(actions, () => hud.showCoins(actions.coins()));
-  const wardrobe = buildWardrobe(actions);
+  const wardrobe = buildWardrobe(actions, () => hud.showCoins(actions.coins()));
   const room = buildRoomScreen(
     () => {
       // The exit drops an unfinished preview. It does not change the balance.

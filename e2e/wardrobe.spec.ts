@@ -102,10 +102,10 @@ test("tries eight outfits for free, wears an owned one and keeps it after a relo
   expect(pictures).toHaveLength(8);
   expect((await saved(page)).look.outfit).toBe("sweater");
 
-  // An outfit for sale stays a preview. The shop view is a screenshot.
+  // An outfit for sale shows its price. The shop view is a screenshot.
   await page.locator("#wardrobe-outfit-plaid").click();
   await expect(page.locator("#wardrobe-note")).toContainText("🪙 4");
-  await expect(page.locator("#wardrobe-confirm")).toBeDisabled();
+  await expect(page.locator("#wardrobe-confirm")).toBeEnabled();
   await testInfo.attach("wardrobe-preview", {
     body: await page.screenshot(),
     contentType: "image/png",

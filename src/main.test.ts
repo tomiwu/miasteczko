@@ -324,5 +324,17 @@ it("previews outfits in the fitting room, saves an owned one and drops the rest"
   expect(townOutfit()).toBe("hoodie");
   expect(viewport.dataset["outfit"]).toBe("hoodie");
   expect(document.getElementById("coin-count")?.textContent).toBe("30");
+
+  // A new outfit costs 4 coins once. The town, the save and the balance agree.
+  openShop(600);
+  click("wardrobe-outfit-plaid");
+  click("wardrobe-confirm");
+  click("wardrobe-confirm");
+  expect(saved().coins).toBe(26);
+  expect(saved().outfits).toContain("plaid");
+  expect(document.getElementById("coin-count")?.textContent).toBe("26");
+  click("room-exit");
+  frame(700);
+  expect(townOutfit()).toBe("plaid");
   vi.restoreAllMocks();
 });

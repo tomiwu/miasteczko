@@ -788,16 +788,45 @@ describe("fitting room", () => {
     expect(wearOutfit).not.toHaveBeenCalled();
   });
 
-  it("keeps an outfit for sale as a preview and shows its price", () => {
+  it("shows the price before the confirm and buys once", () => {
     openShop();
     click("wardrobe-outfit-plaid");
     expect(option("wardrobe-note").textContent).toBe(
       `${STRINGS.extraOutfits.plaid.label} ${STRINGS.coinIcon} 4`,
     );
-    expect(disabled("wardrobe-confirm")).toBe(true);
+    expect(option("coin-count").textContent).toBe("17");
+    expect(disabled("wardrobe-confirm")).toBe(false);
     expect(disabled("wardrobe-cancel")).toBe(false);
     click("wardrobe-confirm");
-    expect(wearOutfit).not.toHaveBeenCalled();
+    click("wardrobe-confirm");
+    expect(wearOutfit).toHaveBeenCalledTimes(1);
+    expect(option("coin-count").textContent).toBe("13");
+    expect(price("plaid")).toBe(STRINGS.wardrobe.ownedIcon);
+    expect(previews.at(-1)).toBe("plaid");
+  });
+
+  it("buys with exact funds and locks a new outfit when funds are low", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const actions = makeActions(vi.fn(), undefined, undefined, {
+      ...saved,
+      coins: 4,
+    });
+    mountApp(document.getElementById("app") as HTMLElement, actions).openRoom(
+      "clothes",
+    );
+    click("wardrobe-outfit-plaid");
+    expect(disabled("wardrobe-confirm")).toBe(false);
+    click("wardrobe-confirm");
+    expect(option("coin-count").textContent).toBe("0");
+    click("wardrobe-outfit-raincoat");
+    expect(option("wardrobe-note").textContent).toBe(
+      `${STRINGS.extraOutfits.raincoat.label} ${STRINGS.mirror.lockedIcon} ${STRINGS.mirror.locked}`,
+    );
+    expect(disabled("wardrobe-confirm")).toBe(true);
+    click("wardrobe-confirm");
+    expect(option("coin-count").textContent).toBe("0");
+    click("wardrobe-outfit-dress");
+    expect(disabled("wardrobe-confirm")).toBe(false);
   });
 
   it("wears an owned outfit once and saves it", () => {

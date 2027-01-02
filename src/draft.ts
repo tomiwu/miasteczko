@@ -27,7 +27,8 @@ export interface Draft {
   // Returns undefined and changes nothing when the style is not owned.
   restyle(style: string, color: string): Character | undefined;
   // Puts the confirmed character in an outfit. It is free for an owned outfit.
-  // Returns undefined and changes nothing when the outfit is not owned.
+  // A new outfit costs coins once. Returns undefined and changes nothing
+  // when the balance is too low.
   wear(outfit: string): Character | undefined;
 }
 

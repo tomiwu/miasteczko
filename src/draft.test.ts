@@ -147,11 +147,20 @@ describe("wear", () => {
     expect(draft.wear("sports")?.look.outfit).toBe("sports");
   });
 
-  it("keeps the character when the outfit is not owned", () => {
+  it("buys a new outfit once and keeps the balance after a second wear", () => {
     const draft = createDraft(saved);
+    expect(draft.wear("hoodie")?.coins).toBe(0);
+    expect(draft.wear("hoodie")?.coins).toBe(0);
+    expect(draft.confirmed()?.outfits).toContain("hoodie");
+    expect(draft.look().outfit).toBe("hoodie");
+  });
+
+  it("keeps the character when the balance is too low", () => {
+    const poor = { ...saved, coins: 3 };
+    const draft = createDraft(poor);
     expect(draft.wear("hoodie")).toBeUndefined();
-    expect(draft.confirmed()).toBe(saved);
-    expect(draft.look()).toEqual(saved.look);
+    expect(draft.confirmed()).toBe(poor);
+    expect(draft.look()).toEqual(poor.look);
   });
 
   it("does nothing before the first confirmation", () => {
