@@ -1,6 +1,9 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { boxContains, distance } from "../logic/geometry";
+import { createRelief } from "../logic/heights";
+import { banksAt } from "../logic/river";
+import { groundMesh } from "./ground";
 import { createRouter } from "../logic/path";
 import { createTerrain } from "../logic/terrain";
 import {
@@ -34,6 +37,8 @@ const colorsOf = (root: THREE.Object3D): number[] =>
     (m.material as THREE.MeshBasicMaterial).color.getHex(),
   );
 
+const relief = createRelief(TOWN);
+
 describe("town scene", () => {
   const scene = buildTownScene(TOWN);
   scene.updateMatrixWorld(true);
@@ -57,6 +62,19 @@ describe("town scene", () => {
     expect(triangles).toBeLessThan(60000);
   });
 
+  it.each(TOWN.crossings)(
+    "keeps the $id deck above level water",
+    ({ deck }) => {
+      const ray = new THREE.Raycaster(
+        new THREE.Vector3(deck.x, 4, deck.z),
+        new THREE.Vector3(0, -1, 0),
+      );
+      const top = ray.intersectObject(scene)[0]!.point.y;
+      expect(top).toBeGreaterThanOrEqual(0.8);
+      expect(top).toBeLessThanOrEqual(1.2);
+    },
+  );
+
   it("uses instances only for trees that can go out of view", () => {
     const instances = meshes(scene).filter(
       (m) => m instanceof THREE.InstancedMesh,
@@ -65,7 +83,7 @@ describe("town scene", () => {
     for (const m of instances) expect(m.parent?.name).toBe("trees");
   });
 
-  it("keeps every building above the ground and the scene in bounds", () => {
+  it("keeps the scene within the elevation range and roof limit", () => {
     // The larger outline shells go below the ground. Skip them.
     const lit = meshes(scene).filter(
       (m) => (m.material as THREE.Material).side !== THREE.BackSide,
@@ -76,7 +94,8 @@ describe("town scene", () => {
       const own = m.geometry.boundingBox as THREE.Box3;
       box.union(own.clone().applyMatrix4(m.matrixWorld));
     }
-    expect(box.min.y).toBeGreaterThanOrEqual(-0.1);
+    // The lowest point is at -0.598. The foundations extend below the surface.
+    expect(box.min.y).toBeGreaterThanOrEqual(-0.7);
     expect(box.max.y).toBeLessThan(40);
   });
 
@@ -107,9 +126,30 @@ describe("town scene", () => {
         0,
         1,
       );
-      for (const height of [1, 2.1]) {
-        ray.ray.origin.y = height;
+      // Measure from the feet of the player. The low ray finds a door that floats.
+      for (const height of [0.1, 1, 2.1]) {
+        ray.ray.origin.y = relief.walk(door) + height;
         expect(ray.intersectObject(scene)[0]?.object.name).toBe("door");
+      }
+    }
+  });
+
+  it("extends each outline down to the ground with its wall", () => {
+    const v = new THREE.Vector3();
+    const shells = scene.children
+      .filter((child) => child.userData["solids"])
+      .flatMap(meshes)
+      .filter((m) => m.parent instanceof THREE.Mesh && m.parent.name)
+      // The door has a scaled copy of its own shape as an outline.
+      .filter((m) => m.parent!.name !== "door")
+      .filter((m) => (m.material as THREE.Material).side === THREE.BackSide);
+    expect(shells.length).toBeGreaterThan(20);
+    for (const m of shells) {
+      const p = m.geometry.getAttribute("position");
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) > 0.001) continue;
+        v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+        expect(v.y, m.parent!.name).toBeLessThan(relief.ground(v));
       }
     }
   });
@@ -119,7 +159,7 @@ describe("town scene", () => {
     ray.ray.direction.set(0, -1, 0);
     const height = (x: number, z: number) => {
       ray.ray.origin.set(x, 40, z);
-      return ray.intersectObject(scene)[0]!.point.y;
+      return ray.intersectObject(scene)[0]!.point.y - relief.ground({ x, z });
     };
     for (const box of solidBoxes(TOWN)) {
       expect(height(box.x, box.z)).toBeGreaterThan(0.2);
@@ -138,12 +178,17 @@ describe("town scene", () => {
 
   it("keeps the low part of each model inside its solid area", () => {
     // The player stops one radius from a solid. A model must not go past that.
-    const solids = [...solidBoxes(TOWN), TOWN.castleApproach];
+    const solids = [
+      ...solidBoxes(TOWN),
+      TOWN.castleApproach,
+      ...TOWN.crossings.map((c) => c.deck),
+    ];
     const v = new THREE.Vector3();
     const models = meshes(scene).filter(
       (m) =>
         m.name &&
         m.name !== "door" &&
+        m.name !== "parcel-borders" &&
         !m.name.startsWith("sign-") &&
         !(m instanceof THREE.InstancedMesh),
     );
@@ -153,7 +198,7 @@ describe("town scene", () => {
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
         const inside = solids.some((s) => boxContains(s, v, CHARACTER_RADIUS));
-        expect(v.y > 2 || inside, m.name).toBe(true);
+        expect(v.y > relief.ground(v) + 2 || inside, m.name).toBe(true);
       }
     }
   });
@@ -285,28 +330,84 @@ describe("parcel borders and signs", () => {
     }
   });
 
-  it("shows soft borders in play and strong borders in the overhead view", () => {
-    const [soft, strong] = borders.children as THREE.Mesh[];
-    const opacity = (m: THREE.Mesh) =>
-      (m.material as THREE.MeshToonMaterial).opacity;
-    expect(soft!.visible).toBe(true);
-    expect(strong!.visible).toBe(false);
-    expect(opacity(strong!)).toBeGreaterThan(opacity(soft!));
+  it("shows strong borders only in the overhead view", () => {
+    expect(borders.visible).toBe(false);
     showStrongBorders(scene, true);
-    expect([soft!.visible, strong!.visible]).toEqual([false, true]);
+    expect(borders.visible).toBe(true);
     showStrongBorders(scene, false);
-    expect([soft!.visible, strong!.visible]).toEqual([true, false]);
+    expect(borders.visible).toBe(false);
   });
 
-  it("lays the borders flat on the ground, outside every parcel", () => {
-    const soft = borders.children[0] as THREE.Mesh;
-    const p = soft.geometry.getAttribute("position");
+  it("puts the posts and border corners on the ground, outside every parcel", () => {
+    for (const { sign } of signs) {
+      expect(sign.position.y).toBeCloseTo(relief.ground(sign.position));
+    }
+    const p = (borders as THREE.Mesh).geometry.getAttribute("position");
     const boxes = TOWN.parcels.map((parcel) => parcel.box);
     for (let i = 0; i < p.count; i++) {
-      expect(p.getY(i)).toBeGreaterThan(0.05);
-      expect(p.getY(i)).toBeLessThan(0.1);
       const at = { x: p.getX(i), z: p.getZ(i) };
+      expect(p.getY(i)).toBeCloseTo(relief.ground(at));
       expect(boxes.some((b) => boxContains(b, at, -0.01))).toBe(false);
+    }
+  });
+});
+
+describe("terrain surface", () => {
+  it("matches the terrain triangles and puts water over the bed", () => {
+    const scene = buildTownScene(TOWN, relief);
+    const ground = scene.getObjectByName("ground")!;
+    scene.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, -1, 0);
+    for (let z = -45; z < 182; z += 3.7) {
+      const { west, east } = banksAt(TOWN.river, z);
+      ray.ray.origin.set((west + east) / 2, 4, z);
+      const hits = ray.intersectObject(ground);
+      expect(hits.some((hit) => Math.abs(hit.point.y) < 1e-5)).toBe(true);
+      expect(hits.at(-1)!.point.y).toBeLessThan(0);
+      for (const x of [west - 1, east + 1, -82, 90]) {
+        ray.ray.origin.x = x;
+        const y = ray.intersectObject(ground.children[0]!)[0]!.point.y;
+        expect(y).toBeCloseTo(relief.ground({ x, z }), 4);
+      }
+    }
+  });
+
+  it("paints the roads and soft parcel borders on the same smooth mesh", () => {
+    const ctx = {
+      setTransform: vi.fn(),
+      rotate: vi.fn(),
+      scale: vi.fn(),
+      fillRect: vi.fn(),
+      strokeRect: vi.fn(),
+      createRadialGradient: () => ({ addColorStop: vi.fn() }),
+    };
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        getContext() {
+          return ctx;
+        }
+      },
+    );
+    try {
+      const mesh = groundMesh(TOWN, relief, [TOWN.trees[0]!]);
+      expect(mesh.material.map).toBeInstanceOf(THREE.CanvasTexture);
+      expect(ctx.strokeRect).toHaveBeenCalledTimes(TOWN.parcels.length);
+      for (const { box } of TOWN.streets) {
+        expect(ctx.fillRect).toHaveBeenCalledWith(
+          -box.hu,
+          -box.hv,
+          2 * box.hu,
+          2 * box.hv,
+        );
+      }
+      expect(mesh.geometry.index).not.toBeNull();
+      const normal = mesh.geometry.getAttribute("normal");
+      expect(normal.count).toBe(relief.positions.length / 3);
+      expect(normal.array.some((v) => v > 0.1 && v < 0.9)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

@@ -155,3 +155,28 @@ test("shows the two site types and their routes in the overhead view only", asyn
   });
   expect(problems).toEqual([]);
 });
+
+test("shows the river from above and from the pedestrian bridge ramp", async ({
+  page,
+}, testInfo) => {
+  const problems = await openTown(page, "?view=overhead");
+  for (const view of ["overhead", "pedestrian"]) {
+    if (view === "pedestrian") {
+      await page.goto("./?view=pedestrian");
+      await page.locator("#start-button").click();
+      await expect(page.locator("#town-screen")).toBeVisible();
+    }
+    const marks = await countColor(page, HOUSE_MARK);
+    expect(marks > 500).toBe(view === "overhead");
+    // Both pictures must show the blue river.
+    expect(await countColor(page, [67, 166, 198])).toBeGreaterThan(1000);
+    await testInfo.attach(`terrain-${view}`, {
+      body: await page.screenshot({
+        path: testInfo.outputPath(`terrain-${view}.png`),
+        style: "#town-hint { visibility: hidden; }",
+      }),
+      contentType: "image/png",
+    });
+    expect(problems).toEqual([]);
+  }
+});

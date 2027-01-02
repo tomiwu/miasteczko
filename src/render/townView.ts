@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { applyLook, createCharacter } from "../character";
 import type { Look } from "../choices";
 import { createGait, moveSpeed, stepGait, type Gait } from "../logic/gait";
-import { boxContains, strip, type Point } from "../logic/geometry";
+import { sidePoint, strip, type Point } from "../logic/geometry";
+import { createRelief } from "../logic/heights";
 import type { OtherCharacter } from "../logic/otherCharacter";
 import { createRouter } from "../logic/path";
 import {
@@ -13,12 +14,7 @@ import {
 } from "../logic/shops";
 import { createCrowd } from "../logic/townsfolk";
 import { createTerrain } from "../logic/terrain";
-import {
-  TOWN,
-  onBridge,
-  withAllSitesBuilt,
-  type TownMap,
-} from "../logic/townMap";
+import { TOWN, withAllSitesBuilt, type TownMap } from "../logic/townMap";
 import {
   createWalker,
   stepWalker,
@@ -32,7 +28,6 @@ import { createShopPicker } from "./shopTargets";
 import {
   buildOverheadMarks,
   buildTownScene,
-  DECK_HEIGHT,
   hideBlockers,
   showStrongBorders,
   signName,
@@ -83,7 +78,7 @@ export interface TownView {
   setOwned(ids: readonly string[]): void;
   // Puts the character on the square. New and restored visits both start here.
   toSquare(): void;
-  // For the test views only. Puts the character in front of a landmark door.
+  // For the test views only. Put the character near a landmark door or a bridge.
   // An unknown name has no effect.
   visit(id: string | null): void;
   // True while a shop room is open. The town ignores input then.
@@ -133,7 +128,8 @@ export function createTownView(
   const sun = new THREE.DirectionalLight(0xfff4d6, 1.85);
   sun.position.set(-60, 120, 80);
   scene.add(sun);
-  const town = buildTownScene(map);
+  const relief = createRelief(map);
+  const town = buildTownScene(map, relief);
   scene.add(town);
   const pickShop = createShopPicker(town, shops);
   // The view takes a sign out of the town for an owned parcel.
@@ -149,8 +145,7 @@ export function createTownView(
   scene.add(character);
   let gait = createGait();
   const crowd = createCrowd(terrain, router);
-  const heightAt = (p: Point): number =>
-    onBridge(map, p) || boxContains(map.castleApproach, p) ? DECK_HEIGHT : 0;
+  const heightAt = relief.walk;
   const others = createOthers(heightAt);
   scene.add(others.group);
   let clock = 0;
@@ -174,7 +169,7 @@ export function createTownView(
   const frustum = new THREE.Frustum();
   const projection = new THREE.Matrix4();
   const raycaster = new THREE.Raycaster();
-  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const ground = town.getObjectByName("ground")!;
 
   // The ring stays on the last route point until the walker arrives.
   const placeTarget = (): void => {
@@ -208,13 +203,18 @@ export function createTownView(
   const placeCamera = (): void => {
     const fx = Math.sin(walker.heading);
     const fz = Math.cos(walker.heading);
+    const y = heightAt(walker);
     camera.position.set(
       walker.x - fx * CAMERA_BACK,
-      CAMERA_UP,
+      CAMERA_UP + y,
       walker.z - fz * CAMERA_BACK,
     );
     camera.up.set(0, 1, 0);
-    camera.lookAt(walker.x + fx * LOOK_AHEAD, 3.5, walker.z + fz * LOOK_AHEAD);
+    camera.lookAt(
+      walker.x + fx * LOOK_AHEAD,
+      3.5 + y,
+      walker.z + fz * LOOK_AHEAD,
+    );
     camera.updateMatrixWorld();
     projection.multiplyMatrices(
       camera.projectionMatrix,
@@ -282,8 +282,10 @@ export function createTownView(
       if (shop) {
         return walkToDoor(shop);
       }
-      const hit = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
-      return hit !== null && walk({ x: hit.x, z: hit.z });
+      // A downhill click can reach the ground just past the fog limit.
+      raycaster.far = Infinity;
+      const hit = raycaster.intersectObject(ground)[0]?.point;
+      return hit !== undefined && walk({ x: hit.x, z: hit.z });
     },
     walkToShop: (id) =>
       !doors.open() && walkToDoor(shops.find((shop) => shop.id === id)!),
@@ -346,6 +348,16 @@ export function createTownView(
       place();
     },
     visit(id): void {
+      const crossing = map.crossings.find((c) => c.id === id);
+      if (crossing) {
+        const { deck } = crossing;
+        const p = sidePoint(deck, "E", 4);
+        Object.assign(walker, p, {
+          heading: Math.atan2(deck.x - p.x, deck.z - p.z),
+        });
+        place();
+        return;
+      }
       const landmark = map.landmarks.find((l) => l.id === id);
       if (landmark) {
         const { door, parts } = landmark;

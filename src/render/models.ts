@@ -1,7 +1,8 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Box } from "../logic/geometry";
-import type { LandmarkKind } from "../logic/townMap";
+import { DECK_HEIGHT, PLANK_HEIGHT } from "../logic/heights";
+import type { Crossing, LandmarkKind } from "../logic/townMap";
 
 const cream = 0xfff3d6;
 const slate = 0x555476;
@@ -334,8 +335,52 @@ function fountain(m: Model) {
 
 function bridge(m: Model, { hu, hv }: Box) {
   for (let x = -hu + 0.25; x < hu; x += 0.5) {
-    m.box(0xd39a71, x, 0.1, 0, 0.47, 0.2, hv * 2, true);
+    m.box(0xd39a71, x, PLANK_HEIGHT / 2, 0, 0.47, PLANK_HEIGHT, hv * 2, true);
   }
+}
+
+// Thin strips show the planks on the footbridge and the lane marks on the road.
+export function riverBridge({ deck, id }: Crossing) {
+  const m = new Model();
+  const { hu, hv } = deck;
+  const style =
+    id === "pedestrian"
+      ? {
+          top: 0xdca879,
+          trim: 0x985953,
+          rail: 0xffcb87,
+          stripe: 0xb57d60,
+          width: 0.035,
+          depth: 2 * hv,
+          step: 0.72,
+        }
+      : {
+          top: 0xbdb6c9,
+          trim: 0x857b99,
+          rail: cream,
+          stripe: cream,
+          width: 1.8,
+          depth: 0.12,
+          step: 4,
+        };
+  m.box(style.top, 0, -0.12, 0, 2 * hu, 0.24, 2 * hv);
+  for (let u = style.step / 2 - hu; u < hu; u += style.step) {
+    const strip = new T.PlaneGeometry(style.width, style.depth);
+    m.put(strip.rotateX(-Math.PI / 2), style.stripe, u, 0.004, 0);
+  }
+  for (const side of [-1, 1]) {
+    const z = side * (hv - 0.08);
+    m.box(style.trim, 0, 0.035, z, 2 * hu, 0.12, 0.16);
+    m.box(style.rail, 0, 0.72, z, 2 * hu, 0.12, 0.16);
+    const count = Math.ceil(hu / 3);
+    for (let i = 0; i <= count; i++) {
+      const u = ((2 * i) / count - 1) * (hu - 0.12);
+      m.box(style.trim, u, -0.22, z, 0.19, 2.1, 0.19);
+    }
+  }
+  const mesh = m.mesh(deck, id);
+  mesh.position.y = DECK_HEIGHT;
+  return mesh;
 }
 
 const builders = {
@@ -371,6 +416,43 @@ export function model(b: Box, name: keyof typeof builders) {
   return mesh;
 }
 
+// One panel replaces five layers on each window. The other faces use the white corner.
+function windowPaint() {
+  const pixels = new Uint8Array(32 * 48 * 4).fill(255);
+  const fill = (x: number, y: number, w: number, h: number, c: number) => {
+    for (let row = y; row < y + h; row++) {
+      for (let col = x; col < x + w; col++) {
+        pixels.set([c >> 16, (c >> 8) & 255, c & 255], (32 * row + col) * 4);
+      }
+    }
+  };
+  fill(0, 0, 32, 48, cream);
+  for (const x of [4, 17]) {
+    fill(x, 5, 11, 21, glass);
+    fill(x, 29, 11, 15, glass);
+  }
+  pixels.fill(255, 0, 4);
+  const texture = new T.DataTexture(pixels, 32, 48);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return new T.MeshToonMaterial({ map: texture, vertexColors: true });
+}
+const housePaint = windowPaint();
+
+function houseWindows(m: Model, b: Box, h: number) {
+  m.parts.forEach((part) => part.attributes.uv!.array.fill(0));
+  for (const side of [-1, 1]) {
+    for (const x of [-b.hu * 0.64, b.hu * 0.64]) {
+      for (const y of [1.5, h - 1.35]) {
+        const face = new T.PlaneGeometry(0.94, 1.4).rotateY(
+          side < 0 ? Math.PI : 0,
+        );
+        m.put(face, 0xffffff, x, y, side * (b.hv + 0.055));
+      }
+    }
+  }
+}
+
 export function house(b: Box, i: number, name: string) {
   const m = new Model();
   const h = 4.9 + (i % 3) * 0.4;
@@ -383,35 +465,16 @@ export function house(b: Box, i: number, name: string) {
   m.roof(roof, 0, h, 0, width + 0.34, 2, depth + 0.55);
   m.box(brick, 1.1, h + 1.46, -0.7, 0.55, 1.86, 0.55);
   m.box(cream, 1.1, h + 2.4, -0.7, 0.72, 0.22, 0.72);
-  for (const side of [-1, 1]) {
-    const pane = (
-      c: number,
-      x: number,
-      y: number,
-      w: number,
-      d: number,
-      z: number,
-    ) => {
-      const face = new T.PlaneGeometry(w, d).rotateY(side < 0 ? Math.PI : 0);
-      m.put(face, c, x, y, side * (b.hv + z));
-    };
-    for (const x of [-b.hu * 0.64, b.hu * 0.64]) {
-      for (const y of [1.5, h - 1.35]) {
-        pane(cream, x, y, 0.94, 1.38, 0.055);
-        pane(glass, x, y, 0.7, 1.14, 0.07);
-        pane(cream, x, y + 0.14, 0.72, 0.1, 0.09);
-        pane(cream, x, y, 0.075, 1.2, 0.1);
-        pane(cream, x, y - 0.68, 1.1, 0.13, 0.1);
-      }
-    }
-  }
   if (name === "market") {
-    m.box(cream, 0, 1.22, b.hv, 1.48, 2.44, 0.16);
-    m.box(0x815169, 0, 1.12, b.hv, 1.22, 2.24, 0.21);
+    m.put(new T.PlaneGeometry(1.48, 2.44), cream, 0, 1.22, b.hv + 0.08);
+    m.put(new T.PlaneGeometry(1.22, 2.24), 0x815169, 0, 1.12, b.hv + 0.105);
     m.roof(roof, 0, 2.44, b.hv, 0.84, 0.62, 1.82, Math.PI / 2);
-    m.put(new T.SphereGeometry(0.1, 5, 3), gold, 0.42, 1.1, b.hv + 0.12);
+    m.put(new T.SphereGeometry(0.1, 4, 2), gold, 0.42, 1.1, b.hv + 0.12);
   }
-  return m.mesh(b, name);
+  houseWindows(m, b, h);
+  const mesh = m.mesh(b, name);
+  mesh.material = housePaint;
+  return mesh;
 }
 
 // Each digit is a list of bars on a grid of 3 × 5 pixels.

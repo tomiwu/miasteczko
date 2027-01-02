@@ -24,10 +24,11 @@ function buildTarget(town: THREE.Group, shop: Shop): ShopTarget {
       (hv + TARGET_MARGIN) * 2,
     ),
   );
-  box.position.set(x, TARGET_HEIGHT / 2, z);
+  const building = town.getObjectByName(shop.site.id)!.parent!;
+  box.position.set(x, building.position.y + TARGET_HEIGHT / 2, z);
   box.rotation.y = -a;
   box.updateMatrixWorld();
-  return { shop, box, building: town.getObjectByName(shop.site.id)!.parent! };
+  return { shop, box, building };
 }
 
 // Trees, lamps and price signs do not block a click. Other buildings do.

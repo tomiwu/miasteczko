@@ -14,7 +14,13 @@ import { TRIGGER_RADIUS, buildShops, type Shop } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
 import { TOWN, bankSide } from "../logic/townMap";
 import { TARGET_HEIGHT, TARGET_MARGIN, createShopPicker } from "./shopTargets";
-import { DECK_HEIGHT, MARK_HOUSE } from "./townScene";
+import {
+  createRelief,
+  DECK_HEIGHT,
+  PLANK_HEIGHT,
+  sampleHeight,
+} from "../logic/heights";
+import { MARK_HOUSE } from "./townScene";
 import {
   CAMERA_BACK,
   CAMERA_UP,
@@ -50,7 +56,11 @@ function showsPlayer(v: TownView, at: Point, behind: Point): boolean {
   v.leaveRoom();
   v.scene.updateMatrixWorld();
   v.camera.updateMatrixWorld();
-  const head = new THREE.Vector3(at.x, 1.7, at.z).project(v.camera);
+  const head = new THREE.Vector3(
+    at.x,
+    v.character.position.y + 1.7,
+    at.z,
+  ).project(v.camera);
   const ray = new THREE.Raycaster();
   ray.setFromCamera(new THREE.Vector2(head.x, head.y), v.camera);
   const hit = ray
@@ -62,6 +72,7 @@ function showsPlayer(v: TownView, at: Point, behind: Point): boolean {
 }
 
 const view = createTownView(1280, 720);
+const relief = createRelief(TOWN);
 
 describe("town view play camera", () => {
   it.each([
@@ -215,7 +226,9 @@ describe("town view play camera", () => {
       );
       expect(back.length()).toBeCloseTo(CAMERA_BACK);
       expect(back.normalize().dot(forward)).toBeCloseTo(1);
-      expect(view.camera.position.y).toBe(CAMERA_UP);
+      expect(view.camera.position.y).toBeCloseTo(
+        CAMERA_UP + relief.walk(view.walker),
+      );
       // The character is in front of the camera and faces away from it.
       const look = view.camera.getWorldDirection(new THREE.Vector3());
       expect(look.dot(forward)).toBeGreaterThan(0.5);
@@ -242,8 +255,26 @@ describe("town view play camera", () => {
       TOWN.landmarks.find((l) => l.id === "castle")!.door,
     );
     view.step(0);
-    expect(view.character.position.y).toBe(DECK_HEIGHT);
+    expect(view.character.position.y).toBeCloseTo(
+      sampleHeight(TOWN.castleApproach) + PLANK_HEIGHT,
+    );
   });
+
+  it.each(TOWN.crossings)(
+    "walks up the $id ramp and onto the deck",
+    ({ id, deck }) => {
+      view.toSquare();
+      view.visit(id);
+      expect(view.character.position.y).toBeLessThan(DECK_HEIGHT);
+      view.press("ArrowUp", true);
+      for (let i = 0; i < 40; i++) view.step(1 / 30);
+      view.press("ArrowUp", false);
+      view.step(0.5);
+      expect(boxContains(deck, view.walker)).toBe(true);
+      expect(view.character.position.y).toBeCloseTo(DECK_HEIGHT);
+      view.toSquare();
+    },
+  );
 
   it("stops when the page loses focus during a key press", () => {
     view.toSquare();
@@ -302,7 +333,7 @@ describe("town view walk cycle", () => {
   const bodyHeights = (v: TownView, steps: number): number[] =>
     Array.from({ length: steps }, () => {
       v.step(1 / 60);
-      return v.character.position.y;
+      return v.character.position.y - relief.walk(v.walker);
     });
 
   it("swings and bounces during a walk and stands still after it", () => {
@@ -381,7 +412,9 @@ describe("town view overhead test view", () => {
     view.toSquare();
     view.setOverhead(true);
     const door = TOWN.landmarks.find((l) => l.id === "castle")!.door;
-    const ndc = new THREE.Vector3(door.x, 0, door.z).project(view.camera);
+    const ndc = new THREE.Vector3(door.x, relief.walk(door), door.z).project(
+      view.camera,
+    );
     expect(view.click(ndc.x, ndc.y)).toBe(true);
     for (let i = 0; i < 1500; i += 1) {
       view.step(1 / 30);
@@ -401,7 +434,7 @@ describe("town view shop doors", () => {
   };
   const ndcOf = (v: TownView, p: { x: number; z: number }) => {
     v.camera.updateMatrixWorld();
-    return new THREE.Vector3(p.x, 0, p.z).project(v.camera);
+    return new THREE.Vector3(p.x, relief.walk(p), p.z).project(v.camera);
   };
 
   for (const shop of shops) {
@@ -617,7 +650,7 @@ describe("town view walk to a shop", () => {
       for (let i = 0; i < (corners?.count ?? 0); i += 1) {
         o.localToWorld(point.fromBufferAttribute(corners!, i));
         expect(boxContains(boundary, point, TARGET_MARGIN)).toBe(true);
-        expect(point.y).toBeLessThan(TARGET_HEIGHT);
+        expect(point.y).toBeLessThan(TARGET_HEIGHT + building.position.y);
       }
     });
   });
@@ -635,7 +668,7 @@ describe("town view walk to a shop", () => {
       x: shop.exit.x + out.x * 1.5 + out.z * 1.5,
       z: shop.exit.z + out.z * 1.5 - out.x * 1.5,
     };
-    expect(clickAt(ahead.x, 0, ahead.z)).toBe(true);
+    expect(clickAt(ahead.x, relief.walk(ahead), ahead.z)).toBe(true);
     expect(distance(v.walker.route.at(-1)!, ahead)).toBeLessThan(0.1);
   });
 
@@ -688,7 +721,7 @@ describe("town view click target", () => {
     expect(rings()).toBe(true);
     expect(view.target.position.x).toBeCloseTo(goal.x);
     expect(view.target.position.z).toBeCloseTo(goal.z);
-    expect(view.target.position.y).toBeGreaterThan(0);
+    expect(view.target.position.y).toBeGreaterThan(relief.walk(goal));
     view.step(1 / 60);
     expect(rings()).toBe(true);
     for (let i = 0; i < 1800 && view.walker.route.length > 0; i += 1) {
@@ -744,12 +777,11 @@ describe("town view parcels", () => {
   });
 
   it("shows strong borders only in the overhead view", () => {
-    const [soft, strong] =
-      view.scene.getObjectByName("parcel-borders")!.children;
+    const strong = view.scene.getObjectByName("parcel-borders")!;
     view.setOverhead(true);
-    expect([soft!.visible, strong!.visible]).toEqual([false, true]);
+    expect(strong.visible).toBe(true);
     view.setOverhead(false);
-    expect([soft!.visible, strong!.visible]).toEqual([true, false]);
+    expect(strong.visible).toBe(false);
   });
 });
 

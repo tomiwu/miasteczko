@@ -10,8 +10,15 @@ import {
 } from "../logic/geometry";
 import { buildShops, type ShopId } from "../logic/shops";
 import { banksAt } from "../logic/river";
-import { DOOR_GAP, inRiver, solidBoxes, type TownMap } from "../logic/townMap";
-import { house, landmarks, model, parcelSign } from "./models";
+import { DOOR_GAP, inRiver, type TownMap } from "../logic/townMap";
+import {
+  createRelief,
+  PLANK_HEIGHT,
+  WATER_LEVEL,
+  type Relief,
+} from "../logic/heights";
+import { groundMesh } from "./ground";
+import { house, landmarks, model, parcelSign, riverBridge } from "./models";
 import type { Parcel } from "../logic/parcels";
 
 const OUTLINE = new THREE.MeshBasicMaterial({
@@ -19,28 +26,9 @@ const OUTLINE = new THREE.MeshBasicMaterial({
   side: THREE.BackSide,
 });
 const OUTLINE_SCALE = 1.05;
-export const DECK_HEIGHT = 0.2;
 // Overhead marks use flat colors with no shading.
 export const MARK_HOUSE = 0xff2f7d;
 export const MARK_PLOT = 0xffb000;
-
-// Soft borders show in the play view. Strong borders show in the overhead view.
-const BORDERS = [
-  { width: 0.14, color: 0xffffff, opacity: 0.5 },
-  { width: 0.7, color: 0x4b2fd0, opacity: 0.9 },
-] as const;
-const BORDER_HEIGHT = 0.08;
-
-// A flat shape on the ground. It has no outline.
-function flat(box: Box, color: number, y: number, h = 0.04): THREE.Mesh {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(box.hu * 2, h, box.hv * 2),
-    new THREE.MeshToonMaterial({ color }),
-  );
-  mesh.position.set(box.x, y, box.z);
-  mesh.rotation.y = -box.a;
-  return mesh;
-}
 
 // A toon mesh with a dark outline. The outline is a larger shell that shows its back.
 function outlined(
@@ -154,7 +142,7 @@ function buildShopSigns(map: TownMap, group: THREE.Group): void {
 const CROWN = 3.9;
 const treeHeight = (i: number): number => 0.85 + (i % 5) * 0.12;
 
-function buildTrees(points: readonly Point[]): THREE.Group {
+function buildTrees(points: readonly Point[], relief: Relief): THREE.Group {
   const group = new THREE.Group();
   const crown = new THREE.IcosahedronGeometry(CROWN);
   crown.computeVertexNormals();
@@ -173,9 +161,9 @@ function buildTrees(points: readonly Point[]): THREE.Group {
   const kinds: [THREE.BufferGeometry, THREE.Material, number][] = [
     [crown, new THREE.MeshToonMaterial({ vertexColors: true }), 6.3],
     [
-      new THREE.CylinderGeometry(0.24, 0.42, 4.2, 4, 1, true),
+      new THREE.CylinderGeometry(0.24, 0.42, 4.4, 3, 1, true),
       new THREE.MeshToonMaterial({ color: 0x95614a }),
-      2.1,
+      2,
     ],
   ];
   for (const [geometry, material, y] of kinds) {
@@ -185,7 +173,10 @@ function buildTrees(points: readonly Point[]): THREE.Group {
       const matrix = new THREE.Matrix4()
         .makeRotationY(i * 2.4)
         .scale(new THREE.Vector3(1, h, 1));
-      mesh.setMatrixAt(i, matrix.setPosition(p.x, y * h, p.z));
+      mesh.setMatrixAt(
+        i,
+        matrix.setPosition(p.x, relief.ground(p) + y * h, p.z),
+      );
       if (geometry === crown) {
         const index = (i * 13 + Math.floor(i / 5)) % leaves.length;
         mesh.setColorAt(i, new THREE.Color(leaves[index]));
@@ -256,7 +247,7 @@ function buildRiver(map: TownMap): THREE.Mesh {
     new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),
     new THREE.MeshToonMaterial({ color: 0x43addb }),
   );
-  mesh.position.y = 0.06;
+  mesh.position.y = WATER_LEVEL;
   const ripples = Array.from({ length: 350 }, (_, i) => {
     const z = map.bounds.minZ + i * 0.67;
     const { west, east } = banksAt(map.river, z);
@@ -272,89 +263,22 @@ function buildRiver(map: TownMap): THREE.Mesh {
   return mesh;
 }
 
-// Draw soft ground shadows in one call. The sun is on the southwest side.
-function shade(map: TownMap, trees: Point[]) {
-  const data = new Uint8Array(32 * 32 * 4).fill(255);
-  for (let i = 0; i < 1024; i++) {
-    const r = Math.hypot((i % 32) - 15.5, Math.floor(i / 32) - 15.5);
-    data[i * 4 + 3] = Math.min(88, Math.max(0, (15.5 - r) * 14));
-  }
-  const texture = new THREE.DataTexture(data, 32, 32);
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  const boxes = [
-    ...trees.map((p) => ({ ...p, hu: 3.7, hv: 3.7, a: 0 })),
-    ...solidBoxes({ ...map, trees: [] }),
-  ];
-  const shadows = boxes.map(({ x, z, hu, hv, a }) =>
-    plane(hu * 2.7 + 1.3, hv * 2.7 + 1.3)
-      .rotateY(-a)
-      .translate(x + hu * 0.35, 0.075, z - hv * 0.46),
-  );
-  return new THREE.Mesh(
-    mergeGeometries(shadows),
-    new THREE.MeshToonMaterial({
-      map: texture,
-      color: 0x493654,
-      transparent: true,
-      depthWrite: false,
-    }),
-  );
-}
-
-function paving(b: Box) {
-  const colors = [0xffdbb2, 0xffe3bf, 0xffd7ae, 0xffe7cc];
-  const parts = Array.from({ length: 700 }, (_, i) => {
-    const x = (i % 20) - 9.5;
-    const z = Math.floor(i / 20) - 17;
-    const border = Math.abs(x) === 8.5 || Math.abs(z) === 16;
-    const c = border ? 0xe79977 : colors[(i * 7 + Math.floor(i / 13)) % 4];
-    const tile = plane(1.46, 0.96).translate(1.5 * x, 0, z);
-    const rgb = new THREE.Color(c).toArray();
-    return tile.setAttribute(
-      "color",
-      new THREE.Float32BufferAttribute([...rgb, ...rgb, ...rgb, ...rgb], 3),
-    );
-  });
-  const tiles = new THREE.Mesh(
-    mergeGeometries(parts),
-    new THREE.MeshToonMaterial({ vertexColors: true }),
-  );
-  tiles.scale.set(b.hu / 15, 1, b.hv / 17.5);
-  tiles.position.set(b.x, 0.065, b.z);
-  tiles.rotation.y = -b.a;
-  return tiles;
-}
-
-// The ground, the river and the paths have no outline.
-function buildGround(map: TownMap): THREE.Group {
+// Use the ground and the bridge tops for clicks.
+function buildGround(
+  map: TownMap,
+  relief: Relief,
+  trees: Point[],
+): THREE.Group {
   const group = new THREE.Group();
+  group.name = "ground";
   // Draw the ground after the buildings. Skip the pixels they cover.
   group.renderOrder = 1;
-  const ground = new THREE.Mesh(
-    plane(2000, 2000),
-    new THREE.MeshToonMaterial({ color: 0x9dd67c }),
-  );
-  ground.renderOrder = 1;
-  group.add(ground);
-  group.add(flat(map.park, 0x85c87a, 0.01));
-  group.add(buildRiver(map));
-  group.add(flat(map.beach, 0xf7e3a8, 0.03));
-  group.add(paving(map.square), flat(map.square, 0xe7b996, 0.03));
-  for (const path of map.paths) group.add(flat(path, 0xf6dfb6, 0.023));
-  const patio = map.protectedAreas.find((a) => a.id === "thermal-park")!;
-  group.add(flat(patio.box, 0xffdfb4, 0.019));
-  for (const street of map.streets) {
-    group.add(flat(street.box, 0xf6ecd8, 0.03));
-  }
+  group.add(groundMesh(map, relief, trees), buildRiver(map));
+  for (const crossing of map.crossings) group.add(riverBridge(crossing));
+  const approach = model(map.castleApproach, "bridge");
+  approach.position.y = relief.walk(map.castleApproach) - PLANK_HEIGHT;
+  group.add(approach);
   return group;
-}
-
-function buildCrossings(map: TownMap, group: THREE.Group): void {
-  map.crossings.forEach((crossing, i) => {
-    block(crossing.deck, DECK_HEIGHT, i === 0 ? 0xc9a27a : 0xbdb6c9, group);
-  });
-  group.add(model(map.castleApproach, "bridge"));
 }
 
 // Four thin strips around a parcel. They lie just outside its box.
@@ -364,11 +288,7 @@ function ring(box: Box, width: number): THREE.BufferGeometry[] {
   const at = (u: number, v: number, length: number, across: boolean) =>
     plane(across ? width : length, across ? length : width)
       .rotateY(-box.a)
-      .translate(
-        box.x + cos * u - sin * v,
-        BORDER_HEIGHT,
-        box.z + sin * u + cos * v,
-      );
+      .translate(box.x + cos * u - sin * v, 0, box.z + sin * u + cos * v);
   const side = width / 2;
   const long = box.hu * 2 + width * 2;
   return [-1, 1].flatMap((s) => [
@@ -377,32 +297,31 @@ function ring(box: Box, width: number): THREE.BufferGeometry[] {
   ]);
 }
 
-// One soft mesh and one strong mesh. Only one of them shows at a time.
-function buildParcelBorders(parcels: readonly Parcel[]): THREE.Group {
-  const group = new THREE.Group();
-  group.name = "parcel-borders";
-  BORDERS.forEach(({ width, color, opacity }, i) => {
-    const mesh = new THREE.Mesh(
-      mergeGeometries(parcels.flatMap((p) => ring(p.box, width))),
-      new THREE.MeshToonMaterial({
-        color,
-        opacity,
-        transparent: true,
-        depthWrite: false,
-        // From above, the strong borders show through the trees.
-        depthTest: i === 0,
-      }),
-    );
-    mesh.visible = i === 0;
-    group.add(mesh);
-  });
-  return group;
+// The overhead borders show through the trees. The ground texture has the soft borders.
+function buildParcelBorders(parcels: readonly Parcel[], relief: Relief) {
+  const geometry = mergeGeometries(parcels.flatMap((p) => ring(p.box, 0.7)));
+  const p = geometry.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    p.setY(i, relief.ground({ x: p.getX(i), z: p.getZ(i) }));
+  }
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshToonMaterial({
+      color: 0x4b2fd0,
+      opacity: 0.9,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    }),
+  );
+  mesh.name = "parcel-borders";
+  mesh.visible = false;
+  return mesh;
 }
 
 // Shows the strong borders in the overhead view, and the soft borders in play.
 export function showStrongBorders(town: THREE.Object3D, strong: boolean) {
-  const borders = town.getObjectByName("parcel-borders")!;
-  borders.children.forEach((mesh, i) => (mesh.visible = strong === (i === 1)));
+  town.getObjectByName("parcel-borders")!.visible = strong;
 }
 
 export const signName = (id: string): string => `sign-${id}`;
@@ -439,15 +358,22 @@ function buildParcelSign(parcel: Parcel): THREE.Mesh {
 }
 
 // Borders for all parcels. A sign for each free parcel.
-function addParcelMarks(group: THREE.Group, parcels: readonly Parcel[]) {
-  group.add(buildParcelBorders(parcels));
+function addParcelMarks(
+  group: THREE.Group,
+  parcels: readonly Parcel[],
+  relief: Relief,
+) {
+  group.add(buildParcelBorders(parcels, relief));
   for (const parcel of parcels.filter((p) => p.owner === null)) {
-    group.add(buildParcelSign(parcel));
+    const sign = buildParcelSign(parcel);
+    sign.position.y = relief.ground(sign.position);
+    group.add(sign);
   }
 }
 
 // Keep a building, its door and its sign in one group. The view can hide it.
 function building(
+  relief: Relief,
   solids: readonly Box[],
   door: Point,
   parent: THREE.Group,
@@ -455,9 +381,39 @@ function building(
 ): void {
   const group = new THREE.Group();
   group.userData["solids"] = solids;
+  group.position.y = relief.ground(solids[0]!);
+  for (const mesh of models) {
+    stand(mesh, relief);
+    mesh.position.y -= group.position.y;
+  }
   group.add(...models);
-  buildDoor(solids[0]!, door, group);
+  // The ground at the door can be lower or higher than at the centre.
+  const entrance = new THREE.Group();
+  entrance.position.y = relief.walk(door) - group.position.y - SINK;
+  buildDoor(solids[0]!, door, entrance);
+  group.add(entrance);
   parent.add(group);
+}
+
+// Put each base a small distance below the ground. Then a slope shows no gap.
+const SINK = 0.08;
+
+// Keep the roof level. Extend the bottom of a wall or a leg down the slope.
+// The outline is a child mesh. Extend it with the wall.
+function stand(mesh: THREE.Mesh, relief: Relief) {
+  const base = relief.ground(mesh.position);
+  mesh.position.y = base;
+  mesh.updateMatrix();
+  const point = new THREE.Vector3();
+  for (const { geometry } of [mesh, ...(mesh.children as THREE.Mesh[])]) {
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y > 0.001) continue;
+      point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrix);
+      pos.setY(i, y + Math.min(0, relief.ground(point) - base) - SINK);
+    }
+  }
 }
 
 const CLOSE = 5;
@@ -473,7 +429,8 @@ export function hideBlockers(
   hideTrees(trees, trees.userData["points"] as readonly Point[], line, view);
   const close = line && besideCamera(line);
   for (const child of town.children) {
-    const solids = (child.userData["solids"] ?? []) as readonly Box[];
+    const solids = child.userData["solids"] as readonly Box[] | undefined;
+    if (!solids) continue;
     const areas = child.userData["decor"] ? [line, close] : [line];
     child.visible = !areas.some(
       (area) => area && solids.some((box) => boxesOverlap(box, area)),
@@ -492,25 +449,29 @@ function besideCamera(line: Box): Box {
   };
 }
 
-export function buildTownScene(map: TownMap): THREE.Group {
+export function buildTownScene(
+  map: TownMap,
+  relief = createRelief(map),
+): THREE.Group {
   const group = new THREE.Group();
-  group.add(buildGround(map));
-  buildCrossings(map, group);
+  const points = [...map.trees, ...ringPoints(map)];
+  group.add(buildGround(map, relief, points));
   for (const landmark of map.landmarks) {
     const models = landmarks[landmark.id].map((name, i) =>
       model(landmark.parts[i]!, name),
     );
-    building(landmark.parts, landmark.door, group, ...models);
+    building(relief, landmark.parts, landmark.door, group, ...models);
   }
   map.sites
     .filter((site) => site.type === "house")
     .forEach((site, i) => {
       const b = site.boundary;
-      building([b], site.door, group, house(b, i, site.id));
+      building(relief, [b], site.door, group, house(b, i, site.id));
     });
   buildShopSigns(map, group);
-  addParcelMarks(group, map.parcels);
+  addParcelMarks(group, map.parcels, relief);
   const add = (box: Box, mesh: THREE.Mesh) => {
+    stand(mesh, relief);
     mesh.userData["solids"] = [box];
     group.add(mesh);
   };
@@ -522,20 +483,27 @@ export function buildTownScene(map: TownMap): THREE.Group {
   for (const { box, kind } of map.furniture) addDecor(box, model(box, kind));
   for (const bed of map.gardens)
     addDecor({ ...bed, hu: 2, hv: 2 }, model(bed, "garden"));
-  for (const pool of map.pools) group.add(model(pool, "pool"));
+  map.pools.forEach((pool) => {
+    const mesh = model(pool, "pool");
+    stand(mesh, relief);
+    group.add(mesh);
+  });
   add(map.pools[1]!, model(map.pools[1]!, "slide"));
-  const points = [...map.trees, ...ringPoints(map)];
-  const trees = buildTrees(points);
+  const trees = buildTrees(points, relief);
   trees.name = "trees";
   trees.userData["points"] = points;
-  group.add(trees, shade(map, points));
+  group.add(trees);
   return group;
 }
 
 // Draw last at ground level. Height changes the position in a perspective view.
 function mark(box: Box, color: number): THREE.Mesh {
-  const mesh = flat(box, color, 0);
-  mesh.material = new THREE.MeshBasicMaterial({ color, depthTest: false });
+  const mesh = new THREE.Mesh(
+    plane(box.hu * 2, box.hv * 2),
+    new THREE.MeshBasicMaterial({ color, depthTest: false }),
+  );
+  mesh.position.set(box.x, 0, box.z);
+  mesh.rotation.y = -box.a;
   return mesh;
 }
 
