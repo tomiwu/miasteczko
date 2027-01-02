@@ -174,7 +174,8 @@ Do not guess positions, distances or crossings.
   Version 6.0.3 is the newest compatible release. `crap-ts` 3.0.0 supports it.
   Do not disable the version check. See `docs/adr/0001-stack.md` for all versions.
 - **PS6. Required CI jobs:** Define all seven jobs in the first code issue.
-  Use the names below. Require all seven on `main`.
+  Use the names below. Require the final CI job `gate` on `main`.
+  The job `gate` passes only when every CI job succeeds.
   Do not skip a step if a tool, input or test is missing.
 
 | Job | Required result |
@@ -202,7 +203,7 @@ Do not guess positions, distances or crossings.
   Refresh the labels after each merge. Resume an open pull request before you start a duplicate.
   Use one branch and one pull request per issue.
 - **Protection:** Wait for the fine-grained PAT and all seven CI jobs.
-  Then require pull requests and all seven checks on `main`.
+  Then require pull requests and the final CI job `gate` on `main`.
   Disable force pushes and direct pushes. Never use an admin override or a bypass.
 - **Merge:** Check the required jobs on the exact pull request head SHA.
   Only `success` passes for a job that ran. A skipped job is allowed.

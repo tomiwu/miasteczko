@@ -493,7 +493,7 @@ async function main(): Promise<void> {
         });
       }
 
-      // Wait for all 7 required CI jobs on the exact head SHA.
+      // Wait for the required CI job gate on the exact head SHA.
       const deadline = Date.now() + CI_WAIT_MINUTES * 60_000;
       let merged = false;
       while (Date.now() < deadline) {

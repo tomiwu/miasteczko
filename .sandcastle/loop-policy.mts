@@ -1,14 +1,6 @@
 import { renameSync, writeFileSync } from "node:fs";
 
-export const REQUIRED_CI_JOBS = [
-  "format",
-  "lint",
-  "typecheck",
-  "test",
-  "crap",
-  "build",
-  "e2e",
-] as const;
+export const REQUIRED_CI_JOBS = ["gate"] as const;
 
 export const CLAUDE_LIMIT =
   /hit your (?:[\w-]+ )?limit|usage limit|limit reached|rate limit|out of (?:extra )?usage/i;

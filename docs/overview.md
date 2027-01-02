@@ -288,7 +288,7 @@ The look of the character does not change. The room has no activity yet.
 
 Use one issue, one branch and one pull request per change.
 Run the same checks locally and in GitHub Actions.
-Require all seven jobs on `main`.
+Require the final CI job `gate` on `main`. It passes only when every CI job succeeds.
 Test the exact build before deployment.
 Check the live site after deployment.
 Keep the release result separate from the merge result.
