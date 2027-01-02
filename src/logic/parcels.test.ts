@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { PARCEL_PRICES } from "../config";
-import { boxContains, boxesOverlap, type Box } from "./geometry";
+import { boxContains, boxesOverlap, strip, type Box } from "./geometry";
 import { LOCAL_PLAYER, ownedBy, withOwner, type ParcelKind } from "./parcels";
 import { createRouter } from "./path";
 import { banksAt } from "./river";
@@ -9,6 +10,7 @@ import { createTerrain } from "./terrain";
 import { TOWN, bankSide, inRiver, solidBoxes } from "./townMap";
 
 const { parcels } = TOWN;
+const parcelBoxes = parcels.map((p) => p.box);
 const TOUCH = 0.05;
 
 // True if any part of the box, with a margin, is in the river.
@@ -37,6 +39,11 @@ const others: Box[] = [
   ...TOWN.furniture.map((f) => f.box),
   ...TOWN.pools,
   ...TOWN.trees,
+  // The open ground in front of each landmark door.
+  ...TOWN.landmarks.map(({ parts, door }) => {
+    const line = strip(parts[0]!, door, 1);
+    return { ...line, hu: line.hu + 10 };
+  }),
   ...TOWN.sites
     .filter((s) => Object.values(SHOP_SITES).includes(s.id))
     .map((s) => s.boundary),
@@ -92,6 +99,35 @@ describe("parcel model", () => {
 });
 
 describe("parcel layout", () => {
+  // The walking gap around a parcel, and the tree strip along the river.
+  const free = (box: Box) =>
+    !touchesRiver({ ...box, hu: box.hu + 6, hv: box.hv + 6 }, 0) &&
+    [...others.filter((o) => !TOWN.trees.includes(o)), ...parcelBoxes].every(
+      (o) => !boxesOverlap(box, o, 2),
+    );
+
+  it("leaves no free land that has space for one more parcel", () => {
+    const { minX, maxX, minZ, maxZ } = TOWN.bounds;
+    const empty: string[] = [];
+    for (let z = minZ + 6; z < maxZ - 6; z += 1.5) {
+      for (let x = minX + 6; x < maxX - 6; x += 1.5) {
+        if (free({ x, z, hu: 4.7, hv: 4, a: 0 })) empty.push(`${x},${z}`);
+      }
+    }
+    expect(empty).toEqual([]);
+  });
+
+  // A save keeps the IDs. If this test fails, a change to the map or to the
+  // layout moved a parcel. An old save can then lose a parcel or not load.
+  // Before you change the value, add a save migration for the old IDs.
+  it("keeps each ID at the same place", () => {
+    const places = parcels.map(
+      ({ id, box }) => `${id} ${box.x.toFixed(1)} ${box.z.toFixed(1)}`,
+    );
+    const hash = createHash("sha256").update(places.join("\n")).digest("hex");
+    expect(hash.slice(0, 16)).toBe("ed5a759e51a19a58");
+  });
+
   it("does not overlap or touch another parcel", () => {
     parcels.forEach((p, i) => {
       for (const q of parcels.slice(i + 1)) {
@@ -151,7 +187,6 @@ describe("parcel layout", () => {
 
 describe("parcels and trees", () => {
   it("keeps trees off every parcel", () => {
-    const parcelBoxes = parcels.map((p) => p.box);
     for (const tree of TOWN.trees) {
       expect(parcelBoxes.some((b: Box) => boxesOverlap(tree, b))).toBe(false);
     }

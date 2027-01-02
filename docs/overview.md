@@ -213,17 +213,20 @@ The prices are in `src/config.ts`. A free house costs 20 coins. An empty plot co
 The parcels are:
 
 - the free houses and the reserved plots of the site list. The two shop houses are not parcels.
-- new parcels in the empty grass of both river banks. Each one is near a street or a path.
+- new parcels in all the empty grass of both river banks. They stand in rows, with trees between the pairs of rows.
 
 Landmarks, shops, streets, paths, parks, the square, the river and the houses of the town are not parcels.
-Each new parcel has a free lane from its access point to the nearest road.
+Each new parcel has free ground on every side, so the character can walk around it.
+Its access point is on the side that is closest to a street or a path.
+A strip along the river stays free for trees. A test checks that no other free land has space for a parcel.
 A house on every parcel still leaves a route to each access point.
 The map lists every parcel as free. The save sets the owner.
 The save keeps only the IDs of the owned parcels. Do not change an ID after a release.
+A test fails when a change to the map moves a parcel. Add a save migration before you accept the new layout.
 
 The town shows soft white borders on the ground.
 Each free parcel has a small sign with a house icon, a coin and the price. The sign has no letters.
-The overhead view shows thick dark borders.
+The overhead view shows thick dark borders, also through the trees.
 The view removes the sign of an owned parcel.
 This change has no buy control. A later change adds it.
 

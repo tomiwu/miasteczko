@@ -3,7 +3,6 @@ import {
   boxesOverlap,
   distance,
   sidePoint,
-  strip,
   toLocal,
   type Box,
   type Point,
@@ -35,7 +34,7 @@ export interface ParcelInput {
   readonly sites: readonly Site[];
   // Sites that a shop uses. They are not for sale.
   readonly shopSites: readonly string[];
-  // Streets and paths. Each new parcel is near one of them.
+  // Streets and paths. Each new parcel has its access point on the side of one.
   readonly roads: readonly Box[];
   // Everything else that a parcel must stay off.
   readonly blocked: readonly Box[];
@@ -49,19 +48,22 @@ export interface ParcelInput {
 }
 
 // Half sizes of a new parcel, in world units.
-const HALF_U = 3;
-const HALF_V = 2.6;
-// Free ground between a parcel and any other area.
-const GAP = 0.8;
-// The access point is this far outside the box.
-const ACCESS_GAP = 0.9;
-// A parcel is not farther than this from a street or a path.
-const MAX_ROAD_DISTANCE = 26;
+const HALF_U = 4.2;
+const HALF_V = 3.5;
+// Free ground on every side of a new parcel. The character can walk there,
+// so a house on every parcel still leaves a route to each access point.
+// It is the width of the character plus one cell of the route grid.
+const GAP = 2;
+// The access point is in the middle of the gap.
+const ACCESS_GAP = GAP / 2;
 // A parcel stays this far from the river. The river bank keeps its trees.
 const RIVER_GAP = 6;
-// Half width of the free lane between an access point and the road.
-const LANE_HALF = 0.6;
-const STEP = HALF_U * 2 + GAP;
+// The rows are in pairs. An avenue with trees is between two pairs.
+const AVENUE = 4.6;
+const ROW = HALF_V * 2 + GAP;
+const PAIR = ROW * 2 - GAP + AVENUE;
+// The search for free ground moves in steps of this size.
+const STEP = 1;
 
 function toParcel(id: string, kind: ParcelKind, box: Box, access: Point) {
   return { id, kind, box, access, price: PARCEL_PRICES[kind], owner: null };
@@ -82,20 +84,6 @@ function nearWater(river: readonly BankRow[], box: Box): boolean {
   );
 }
 
-// The lane is a free strip from an access point toward the road.
-// It ends one unit short of the road. No parcel may cover it.
-function laneFrom(access: Point, road: Box): Box {
-  const end = roadPoint(road, access);
-  const length = distance(access, end);
-  const to = length > 1 ? lerp(access, end, (length - 1) / length) : access;
-  const lane = strip(access, to, LANE_HALF);
-  return { ...lane, hu: lane.hu + LANE_HALF };
-}
-
-function lerp(a: Point, b: Point, t: number): Point {
-  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-}
-
 // The closest point of a road box to a point.
 function roadPoint(road: Box, p: Point): Point {
   const { u, v } = toLocal(road, p);
@@ -107,13 +95,8 @@ function roadPoint(road: Box, p: Point): Point {
   };
 }
 
-function nearestRoad(roads: readonly Box[], p: Point): Box | undefined {
-  const far = (road: Box): number => {
-    const q = roadPoint(road, p);
-    return Math.hypot(q.x - p.x, q.z - p.z);
-  };
-  const best = roads.reduce((a, b) => (far(b) < far(a) ? b : a));
-  return far(best) <= MAX_ROAD_DISTANCE ? best : undefined;
+function roadDistance(roads: readonly Box[], p: Point): number {
+  return Math.min(...roads.map((road) => distance(p, roadPoint(road, p))));
 }
 
 // Free houses and plots that the map already reserves. Shops keep their houses.
@@ -125,30 +108,13 @@ function reservedParcels(input: ParcelInput): Parcel[] {
     );
 }
 
-interface Entry {
-  readonly access: Point;
-  readonly lane: Box;
-}
-
 const SIDES: readonly Side[] = ["N", "S", "E", "W"];
 
-// Tries the sides in turn. The first side with free ground and a free lane wins.
-// A side that is closer to the road comes first.
-function findEntry(
-  input: ParcelInput,
-  taken: readonly Box[],
-  box: Box,
-  road: Box,
-): Entry | undefined {
-  const toRoad = (q: Point): number => distance(q, roadPoint(road, q));
+// The access point is on the side that is closest to a street or a path.
+function accessOf(roads: readonly Box[], box: Box): Point {
   return SIDES.map((side) => sidePoint(box, side, ACCESS_GAP))
-    .sort((p, q) => toRoad(p) - toRoad(q))
-    .map((access) => ({ access, lane: laneFrom(access, road) }))
-    .find(
-      ({ lane }) =>
-        taken.every((other) => !boxesOverlap(lane, other)) &&
-        !nearWater(input.river, lane),
-    );
+    .map((p) => ({ p, far: roadDistance(roads, p) }))
+    .reduce((a, b) => (b.far < a.far ? b : a)).p;
 }
 
 // True if a box sits on free, dry ground.
@@ -159,52 +125,60 @@ function fits(input: ParcelInput, taken: readonly Box[], box: Box): boolean {
   );
 }
 
-// One try at a parcel with this centre. It turns to the nearest road.
-// It needs free ground, dry land and a free lane.
-function tryParcel(
-  input: ParcelInput,
-  taken: readonly Box[],
-  centre: Point,
-  id: string,
-): { parcel: Parcel; lane: Box } | undefined {
-  const road = nearestRoad(input.roads, centre);
-  if (!road) {
-    return undefined;
-  }
-  const box: Box = { ...centre, hu: HALF_U, hv: HALF_V, a: road.a };
-  const entry = fits(input, taken, box) && findEntry(input, taken, box, road);
-  return entry
-    ? { parcel: toParcel(id, "plot", box, entry.access), lane: entry.lane }
-    : undefined;
+// The start of each pair of rows, from north to south.
+function pairStarts({ minZ, maxZ }: ParcelInput["bounds"]): number[] {
+  const count = Math.floor((maxZ - minZ - GAP * 2 + AVENUE) / PAIR);
+  return Array.from({ length: count }, (_, i) => minZ + GAP + i * PAIR);
 }
 
-// Fills free grass with parcels in a fixed order. The same map gives the same IDs.
-// Each parcel has a free lane from its access point to the nearest road.
-// A house on every parcel still leaves a route to each access point.
-function grassParcels(input: ParcelInput, taken: Box[]): Parcel[] {
-  const { bounds } = input;
-  const parcels: Parcel[] = [];
-  const cols = Math.floor((bounds.maxX - bounds.minX) / STEP);
-  const rows = Math.floor((bounds.maxZ - bounds.minZ) / STEP);
-  for (let row = 0; row < rows; row++) {
-    for (let col = 0; col < cols; col++) {
-      const centre = {
-        x: bounds.minX + (col + 0.5) * STEP,
-        z: bounds.minZ + (row + 0.5) * STEP,
-      };
-      const found = tryParcel(
-        input,
-        taken,
-        centre,
-        `parcel-grass-${col}-${row}`,
-      );
-      if (found) {
-        taken.push(found.parcel.box, found.lane);
-        parcels.push(found.parcel);
-      }
+// The middle line of each avenue. The town plants trees there.
+export function avenues(bounds: ParcelInput["bounds"]): number[] {
+  return pairStarts(bounds).map((z) => z + PAIR - AVENUE / 2);
+}
+
+// Fills one row from west to east. Each parcel takes the first free ground.
+// The ID holds the row and the step, so one ID is always the same place.
+function fillRow(input: ParcelInput, taken: Box[], row: number, z: number) {
+  const { minX, maxX } = input.bounds;
+  const first = minX + GAP + HALF_U;
+  const count = Math.floor((maxX - GAP - HALF_U - first) / STEP) + 1;
+  // Only the boxes near the row matter. This keeps the start of the game fast.
+  const near = taken.filter(
+    (b) => Math.abs(b.z - z) < Math.hypot(b.hu, b.hv) + HALF_V + GAP,
+  );
+  return Array.from({ length: count }, (_, step) => step).flatMap((step) => {
+    const box: Box = {
+      x: first + step * STEP,
+      z,
+      hu: HALF_U,
+      hv: HALF_V,
+      a: 0,
+    };
+    if (!fits(input, near, box)) {
+      return [];
     }
-  }
-  return parcels;
+    near.push(box);
+    taken.push(box);
+    const access = accessOf(input.roads, box);
+    return [toParcel(`parcel-grass-${row}-${step}`, "plot", box, access)];
+  });
+}
+
+// The main rows come first. Then closer rows fill the pockets that remain.
+function rowCentres(bounds: ParcelInput["bounds"]): number[] {
+  const first = bounds.minZ + GAP + HALF_V;
+  const count = Math.floor((bounds.maxZ - GAP - HALF_V - first) / STEP) + 1;
+  return [
+    ...pairStarts(bounds).flatMap((z) => [z + HALF_V, z + HALF_V + ROW]),
+    ...Array.from({ length: count }, (_, i) => first + i * STEP),
+  ];
+}
+
+// Fills all free grass in a fixed order. The same map gives the same IDs.
+function grassParcels(input: ParcelInput, taken: Box[]): Parcel[] {
+  return rowCentres(input.bounds).flatMap((z, row) =>
+    fillRow(input, taken, row, z),
+  );
 }
 
 // Divides the free land into parcels. Every parcel is free at first.

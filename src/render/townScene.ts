@@ -389,6 +389,8 @@ function buildParcelBorders(parcels: readonly Parcel[]): THREE.Group {
         opacity,
         transparent: true,
         depthWrite: false,
+        // From above, the strong borders show through the trees.
+        depthTest: i === 0,
       }),
     );
     mesh.visible = i === 0;
@@ -405,7 +407,7 @@ export function showStrongBorders(town: THREE.Object3D, strong: boolean) {
 
 export const signName = (id: string): string => `sign-${id}`;
 
-// A sign stands outside the front corner of each parcel. It never blocks
+// A sign stands outside the front of each parcel, near a corner. It never blocks
 // the access point in the middle of the front.
 function buildParcelSign(parcel: Parcel): THREE.Mesh {
   const { box, access } = parcel;
@@ -416,7 +418,8 @@ function buildParcelSign(parcel: Parcel): THREE.Mesh {
   };
   const side = { x: -front.z, z: front.x };
   const out = halfExtent(box, front) + 0.12;
-  const along = halfExtent(box, side) - 0.3;
+  // A small parcel has its sign at the corner, so the door stays free.
+  const along = Math.max(1.5, halfExtent(box, side) - 1.4);
   const sign = parcelSign(
     {
       hu: 0,
