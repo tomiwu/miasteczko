@@ -24,6 +24,7 @@ function makeActions(
     confirmHair: (style, color) => draft.restyle(style, color)?.look,
     turnBy,
     enterTown,
+    goToShop: () => undefined,
     leaveRoom,
     look: () => draft.look(),
     confirm: () => draft.confirm().look,
@@ -351,8 +352,24 @@ describe("shop room screen", () => {
     expect(tags.map((t) => t.dataset["shop"])).toEqual(["salon", "clothes"]);
     for (const tag of tags) {
       const text = STRINGS.shops[tag.dataset["shop"] as "salon" | "clothes"];
-      expect(tag.textContent).toBe(`${text.icon} ${text.name}`);
+      expect(tag.textContent).toBe(`${text.icon}${text.name}`);
+      expect(tag.getAttribute("aria-label")).toBe(text.name);
     }
+  });
+
+  it("asks for a walk to the shop and stays in the town until arrival", () => {
+    const goToShop = vi.fn();
+    const app = mountApp(document.getElementById("app")!, {
+      ...makeActions(vi.fn()),
+      goToShop,
+    });
+    app.show("town");
+    for (const tag of document.querySelectorAll<HTMLElement>(".shop-tag")) {
+      expect(tag.tagName).toBe("BUTTON");
+      tag.click();
+    }
+    expect(goToShop.mock.calls).toEqual([["salon"], ["clothes"]]);
+    expect(app.current()).toBe("town");
   });
 
   for (const shop of ["salon", "clothes"] as const) {

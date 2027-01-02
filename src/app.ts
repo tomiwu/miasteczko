@@ -34,6 +34,8 @@ export interface AppActions extends WardrobeActions {
   confirm(): Look;
   // Puts the character on the market square when the town screen opens.
   enterTown(): void;
+  // Walks to the door of a shop. The room opens on arrival.
+  goToShop(shop: ShopId): void;
   // Puts the character outside the door when the player leaves a room.
   leaveRoom(): void;
   // Returns the look of a confirmed or restored character.
@@ -165,12 +167,12 @@ function buildChoicePanel(
   return { node, show };
 }
 
-// A label with an icon and a short name. It is not a control.
-function shopTag(shop: ShopId, className: string): HTMLElement {
-  const text = STRINGS.shops[shop];
-  const tag = element("p", className);
+// A button with an icon and a short name. It takes the player to the shop.
+function shopTag(shop: ShopId, onGo: (shop: ShopId) => void): HTMLElement {
+  const { icon, name } = STRINGS.shops[shop];
+  const tag = iconButton(`go-${shop}`, icon, name, () => onGo(shop), name);
+  tag.classList.add("shop-tag");
   tag.dataset["shop"] = shop;
-  tag.textContent = `${text.icon} ${text.name}`;
   return tag;
 }
 
@@ -304,7 +306,10 @@ function buildRoomScreen(
   };
 }
 
-function buildTownScreen(onBack: () => void): HTMLElement {
+function buildTownScreen(
+  onBack: () => void,
+  onGo: (shop: ShopId) => void,
+): HTMLElement {
   const screen = element("section", "screen screen-town", "town-screen");
   const back = iconButton(
     "town-back",
@@ -316,7 +321,7 @@ function buildTownScreen(onBack: () => void): HTMLElement {
   const hint = element("p", "town-hint", "town-hint");
   hint.textContent = `${STRINGS.townHintIcon} ${STRINGS.townHint}`;
   const legend = element("div", "town-legend", "town-legend");
-  legend.append(shopTag("salon", "shop-tag"), shopTag("clothes", "shop-tag"));
+  legend.append(shopTag("salon", onGo), shopTag("clothes", onGo));
   screen.append(back, hint, legend);
   return screen;
 }
@@ -456,7 +461,10 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
     () => show("title"),
     () => show("outfit"),
   );
-  const town = buildTownScreen(() => show("confirmed"));
+  const town = buildTownScreen(
+    () => show("confirmed"),
+    (shop) => actions.goToShop(shop),
+  );
   const mirror = buildMirror(actions, () => hud.showCoins(actions.coins()));
   const wardrobe = buildWardrobe(actions, () => hud.showCoins(actions.coins()));
   const room = buildRoomScreen(

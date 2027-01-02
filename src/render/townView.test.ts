@@ -4,14 +4,16 @@ import { DEFAULT_LOOK } from "../choices";
 import {
   boxContains,
   distance,
+  halfExtent,
   sidePoint,
   type Box,
   type Point,
 } from "../logic/geometry";
 import { clearLine, deckEnds } from "../logic/path";
-import { TRIGGER_RADIUS, buildShops } from "../logic/shops";
+import { TRIGGER_RADIUS, buildShops, type Shop } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
 import { TOWN, bankSide } from "../logic/townMap";
+import { TARGET_HEIGHT, TARGET_MARGIN, createShopPicker } from "./shopTargets";
 import { DECK_HEIGHT, MARK_HOUSE } from "./townScene";
 import {
   CAMERA_BACK,
@@ -441,6 +443,154 @@ describe("town view shop doors", () => {
     }
     expect(signs[0]!.children).toHaveLength(5);
     expect(signs[1]!.children).toHaveLength(4);
+  });
+});
+
+describe("town view walk to a shop", () => {
+  const shops = buildShops(TOWN);
+  const setUp = () => {
+    const opened: string[] = [];
+    const v = createTownView(1280, 720, TOWN, (id) => opened.push(id));
+    const run = (seconds: number): void => {
+      for (let i = 0; i < seconds * 30; i += 1) v.step(1 / 30);
+    };
+    // Puts the player in front of a shop door. It looks at the building.
+    // The street is narrow. A gap of more than 2 is inside a house.
+    const face = (shop: Shop, gap: number): void => {
+      const heading = shop.exitHeading + Math.PI;
+      v.walker.x = shop.exit.x - Math.sin(heading) * gap;
+      v.walker.z = shop.exit.z - Math.cos(heading) * gap;
+      v.walker.heading = heading;
+      v.step(0);
+    };
+    const clickAt = (x: number, y: number, z: number): boolean => {
+      const ndc = new THREE.Vector3(x, y, z).project(v.camera);
+      return v.click(ndc.x, ndc.y);
+    };
+    return { v, opened, run, face, clickAt };
+  };
+
+  it.each(shops)("walks from the square to the $id and opens it", (shop) => {
+    const { v, opened, run } = setUp();
+    expect(v.walkToShop(shop.id)).toBe(true);
+    expect(v.walker.route.at(-1)).toEqual(shop.exit);
+    expect(v.target.visible).toBe(true);
+    expect(opened).toEqual([]);
+    run(60);
+    expect(opened).toEqual([shop.id]);
+    // The town ignores a shop button while a room is open.
+    expect(v.walkToShop(shop.id)).toBe(false);
+  });
+
+  it("opens the same shop again at its door, and goes on to the other shop", () => {
+    const { v, opened, run } = setUp();
+    v.walkToShop("salon");
+    run(60);
+    v.leaveRoom();
+    run(1);
+    expect(opened).toEqual(["salon"]);
+    v.walkToShop("salon");
+    run(1);
+    expect(opened).toEqual(["salon", "salon"]);
+    v.leaveRoom();
+    v.walkToShop("clothes");
+    run(60);
+    expect(opened).toEqual(["salon", "salon", "clothes"]);
+  });
+
+  it.each(shops)("walks to the $id door from its walls and sign", (shop) => {
+    const { v, face, clickAt } = setUp();
+    const { boundary } = shop.site;
+    const sign = v.scene.getObjectByName(`sign-${shop.id}`)!.position;
+    const side = {
+      x: Math.cos(shop.exitHeading),
+      z: -Math.sin(shop.exitHeading),
+    };
+    const reach = halfExtent(boundary, side);
+    // The wall, the roof, the sign, and a point just beside the building.
+    const beside = reach + 0.6;
+    const points: [number, number, number][] = [
+      [boundary.x, 2, boundary.z],
+      [boundary.x, 6, boundary.z],
+      [sign.x, sign.y, sign.z],
+      [boundary.x + side.x * beside, 2, boundary.z + side.z * beside],
+      [boundary.x - side.x * beside, 2, boundary.z - side.z * beside],
+    ];
+    for (const point of points) {
+      face(shop, 2);
+      v.walker.route = [];
+      expect(clickAt(...point), String(point)).toBe(true);
+      expect(v.walker.route.at(-1), String(point)).toEqual(shop.exit);
+    }
+  });
+
+  it.each(shops)("makes the click box of the $id hold the model", (shop) => {
+    const { v } = setUp();
+    v.scene.updateMatrixWorld(true);
+    const building = v.scene.getObjectByName(shop.site.id)!.parent!;
+    const { boundary } = shop.site;
+    const point = new THREE.Vector3();
+    building.traverse((o) => {
+      const corners = (o as THREE.Mesh).geometry?.attributes["position"];
+      for (let i = 0; i < (corners?.count ?? 0); i += 1) {
+        o.localToWorld(point.fromBufferAttribute(corners!, i));
+        expect(boxContains(boundary, point, TARGET_MARGIN)).toBe(true);
+        expect(point.y).toBeLessThan(TARGET_HEIGHT);
+      }
+    });
+  });
+
+  it("keeps a click on the ground in front of a shop on the ground", () => {
+    const { v, face, clickAt } = setUp();
+    const shop = shops[0]!;
+    face(shop, 2);
+    // On the street, beside the player.
+    const out = {
+      x: Math.sin(shop.exitHeading),
+      z: Math.cos(shop.exitHeading),
+    };
+    const ahead = {
+      x: shop.exit.x + out.x * 1.5 + out.z * 1.5,
+      z: shop.exit.z + out.z * 1.5 - out.x * 1.5,
+    };
+    expect(clickAt(ahead.x, 0, ahead.z)).toBe(true);
+    expect(distance(v.walker.route.at(-1)!, ahead)).toBeLessThan(0.1);
+  });
+
+  it("gives no click to a shop that the camera view hides", () => {
+    const { v, opened, run } = setUp();
+    v.walkToShop("salon");
+    run(60);
+    v.leaveRoom();
+    // The building is now between the camera and the player.
+    expect(v.scene.getObjectByName(shops[0]!.site.id)!.parent!.visible).toBe(
+      false,
+    );
+    expect(v.click(0, -0.4)).toBe(true);
+    expect(v.walker.route.at(-1)).not.toEqual(shops[0]!.exit);
+    run(2);
+    expect(opened).toEqual(["salon"]);
+  });
+
+  it("gives no click to a shop behind a different building", () => {
+    const { v } = setUp();
+    const pick = createShopPicker(
+      v.scene.getObjectByName("trees")!.parent as THREE.Group,
+      shops,
+    );
+    const shop = shops[0]!.site.boundary;
+    // No other building stands between this house and the salon.
+    const house = TOWN.market[2]!;
+    v.setOverhead(true);
+    const gap = distance(house, shop);
+    const way = new THREE.Vector3(shop.x - house.x, 0, shop.z - house.z);
+    const ray = (back: number): THREE.Raycaster => {
+      const from = new THREE.Vector3(shop.x, 2, shop.z);
+      from.addScaledVector(way, -back / gap);
+      return new THREE.Raycaster(from, way.clone().normalize());
+    };
+    expect(pick(ray(4))).toBe(shops[0]);
+    expect(pick(ray(gap + 10))).toBeNull();
   });
 });
 

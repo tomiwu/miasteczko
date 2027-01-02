@@ -102,8 +102,11 @@ it("starts each town visit on the square and sends input to the active scene", a
   frame(520);
   key("keyup", "ArrowLeft");
   expect(viewport.dataset["target"]).toBe("");
-  // A walk into a shop door opens its room and stops the town.
+  // A shop button sets a route to the shop door.
   const shop = buildShops(TOWN)[0]!;
+  click("#go-salon");
+  expect(made!.walker.route.at(-1)).toEqual(shop.exit);
+  // A walk into a shop door opens its room and stops the town.
   Object.assign(made!.walker, { x: shop.exit.x, z: shop.exit.z });
   frame(550);
   expect(document.getElementById("room-screen")?.hidden).toBe(false);

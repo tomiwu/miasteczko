@@ -120,6 +120,16 @@ describe("door tracker", () => {
     });
   }
 
+  it("unlocks only the door of the shop that the player asks for", () => {
+    const tracker = createDoorTracker(shops);
+    tracker.update(salon.exit);
+    tracker.close();
+    tracker.unlock(clothes);
+    expect(tracker.update(salon.exit)).toBeNull();
+    tracker.unlock(salon);
+    expect(tracker.update(salon.exit)).toBe("salon");
+  });
+
   it("closes nothing when no room is open", () => {
     const tracker = createDoorTracker(shops);
     expect(tracker.close()).toBeNull();

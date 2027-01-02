@@ -1,8 +1,8 @@
 import { ORIGIN } from "./origin";
-import { ROOM_WAIT } from "./helpers";
+import { ROOM_WAIT, openTown as openPlayView, target } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import * as THREE from "three";
-import { TRIGGER_RADIUS, buildShops } from "../src/logic/shops";
+import { SHOP_SITES, TRIGGER_RADIUS, buildShops } from "../src/logic/shops";
 import { TOWN } from "../src/logic/townMap";
 import { createTownView } from "../src/render/townView";
 
@@ -108,9 +108,12 @@ test("a click on a wall or a control does not open a room", async ({
   page,
 }) => {
   const problems = await openTown(page);
-  const [shop] = buildShops(TOWN);
-  const wall = shop!.site.boundary;
-  await page.mouse.click(...screenOf(wall));
+  // A click on a shop walks to its door. Use a house that is not a shop.
+  const shopSites = Object.values(SHOP_SITES);
+  const house = TOWN.sites.find(
+    (site) => site.type === "house" && !shopSites.includes(site.id),
+  );
+  await page.mouse.click(...screenOf(house!.boundary));
   // Wait until the walk ends. A wall must not open a room.
   let last = await position(page);
   await expect
@@ -129,5 +132,91 @@ test("a click on a wall or a control does not open a room", async ({
   await page.locator("#town-hint").click({ force: true });
   await page.waitForTimeout(300);
   await expect(page.locator("#room-screen")).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
+for (const shop of buildShops(TOWN)) {
+  test(`a click on the ${shop.id} button walks to the shop and opens it`, async ({
+    page,
+  }, testInfo) => {
+    const problems = await openPlayView(page);
+    const room = page.locator("#room-screen");
+    const button = page.locator(`#go-${shop.id}`);
+    const color = () =>
+      button.evaluate((node) => getComputedStyle(node).backgroundColor);
+    const idle = await color();
+    const box = (await button.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(48);
+
+    // Press at the top edge. The pressed state must not lose the click.
+    await page.mouse.move(box.x + box.width / 2, box.y + 2);
+    await expect.poll(color).not.toBe(idle);
+    const hover = await color();
+    await page.mouse.down();
+    await expect.poll(color).not.toBe(hover);
+    await testInfo.attach(`button-${shop.id}-pressed`, {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    // The press alone does not start a walk to the ground below the button.
+    await page.waitForTimeout(300);
+    expect(await target(page)).toBeNull();
+    await page.mouse.up();
+
+    await expect
+      .poll(() => target(page))
+      .toEqual(format(shop.exit).split(",").map(Number));
+    await expect(room).toBeVisible({ timeout: ROOM_WAIT });
+    await expect(room).toHaveAttribute("data-shop", shop.id);
+
+    // The same button opens the shop again at its door.
+    await page.locator("#room-exit").click();
+    await expect(room).toBeHidden();
+    await button.click();
+    await expect(room).toBeVisible({ timeout: ROOM_WAIT });
+    expect(problems).toEqual([]);
+  });
+
+  test(`a click on the ${shop.id} building walks to its door`, async ({
+    page,
+  }) => {
+    const problems = await openTown(page);
+    await page.mouse.click(...screenOf(shop.site.boundary));
+    const room = page.locator("#room-screen");
+    await expect(room).toBeVisible({ timeout: ROOM_WAIT });
+    await expect(room).toHaveAttribute("data-shop", shop.id);
+    expect(problems).toEqual([]);
+  });
+}
+
+test("no click on a town button reaches the ground", async ({ page }) => {
+  const problems = await openPlayView(page);
+  // Record each press that reaches the 3D view.
+  await page.evaluate(() => {
+    const view = document.getElementById("viewport")!;
+    view.addEventListener("pointerdown", () => (view.dataset["hit"] = "yes"));
+  });
+  const view = page.locator("#viewport");
+  const buttons = await page.locator("button:visible").all();
+  expect(buttons.length).toBeGreaterThanOrEqual(4);
+  for (const button of buttons) {
+    const box = (await button.boundingBox())!;
+    const middle = box.y + box.height / 2;
+    for (const x of [box.x + 3, box.x + box.width / 2, box.x + box.width - 3]) {
+      await page.mouse.move(x, middle);
+      await page.mouse.down();
+      // Release away from the button. The press counts, but not as a click.
+      await page.mouse.move(640, 20);
+      await page.mouse.up();
+    }
+  }
+  // A press between the two shop buttons does not reach the ground.
+  const first = (await page.locator("#go-salon").boundingBox())!;
+  await page.mouse.click(first.x + 40, first.y + first.height + 8);
+  await expect(view).not.toHaveAttribute("data-hit", "yes");
+  expect(await target(page)).toBeNull();
+  // The ground itself still takes a press.
+  await page.mouse.click(640, 330);
+  await expect(view).toHaveAttribute("data-hit", "yes");
   expect(problems).toEqual([]);
 });

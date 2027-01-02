@@ -119,6 +119,7 @@ if (root && viewport) {
       town.toSquare();
       town.visit(view);
     },
+    goToShop: (id) => town?.walkToShop(id),
     leaveRoom() {
       shop = undefined;
       town?.leaveRoom();

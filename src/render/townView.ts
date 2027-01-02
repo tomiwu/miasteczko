@@ -4,7 +4,12 @@ import type { Look } from "../choices";
 import { boxContains, strip, type Point } from "../logic/geometry";
 import type { OtherCharacter } from "../logic/otherCharacter";
 import { createRouter } from "../logic/path";
-import { buildShops, createDoorTracker, type ShopId } from "../logic/shops";
+import {
+  buildShops,
+  createDoorTracker,
+  type Shop,
+  type ShopId,
+} from "../logic/shops";
 import { createCrowd } from "../logic/townsfolk";
 import { createTerrain } from "../logic/terrain";
 import {
@@ -21,6 +26,7 @@ import {
   type Walker,
 } from "../logic/walker";
 import { createOthers } from "./others";
+import { createShopPicker } from "./shopTargets";
 import {
   buildOverheadMarks,
   buildTownScene,
@@ -60,7 +66,10 @@ export interface TownView {
   // Releases all keys. A page without focus gets no key-up event.
   releaseKeys(): void;
   // Walks to the point under a screen position. Uses -1 to 1 coordinates.
+  // A click on a shop or its sign walks to the shop door.
   click(ndcX: number, ndcY: number): boolean;
+  // Walks to the door of a shop. The shop opens on arrival.
+  walkToShop(id: ShopId): boolean;
   setLook(look: Look): void;
   setOverhead(on: boolean): void;
   isOverhead(): boolean;
@@ -110,7 +119,8 @@ export function createTownView(
   const router = createRouter(terrain);
   const walker = createWalker(terrain);
   const keys = new Set<string>();
-  const doors = createDoorTracker(buildShops(map));
+  const shops = buildShops(map);
+  const doors = createDoorTracker(shops);
   const scene = new THREE.Scene();
   const haze = new THREE.Fog(0xbfeaff, 32, 48);
   scene.background = haze.color;
@@ -121,6 +131,7 @@ export function createTownView(
   scene.add(sun);
   const town = buildTownScene(map);
   scene.add(town);
+  const pickShop = createShopPicker(town, shops);
   // The view takes a sign out of the town for an owned parcel.
   const signs = new Map(
     map.parcels
@@ -167,6 +178,16 @@ export function createTownView(
     if (goal) {
       target.position.set(goal.x, heightAt(goal) + TARGET_LIFT, goal.z);
     }
+  };
+  const walk = (goal: Point): boolean => {
+    const walks = walkTo(router, walker, goal);
+    placeTarget();
+    return walks;
+  };
+  // The player can stand at the locked door after a visit. Open it again.
+  const walkToDoor = (shop: Shop): boolean => {
+    doors.unlock(shop);
+    return walk(shop.exit);
   };
   const placeCharacter = (): void => {
     character.position.set(walker.x, heightAt(walker), walker.z);
@@ -241,12 +262,17 @@ export function createTownView(
         return false;
       }
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+      // The fog hides a shop that is farther away.
+      raycaster.far = camera.far;
+      const shop = pickShop(raycaster);
+      if (shop) {
+        return walkToDoor(shop);
+      }
       const hit = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
-      const walks =
-        hit !== null && walkTo(router, walker, { x: hit.x, z: hit.z });
-      placeTarget();
-      return walks;
+      return hit !== null && walk({ x: hit.x, z: hit.z });
     },
+    walkToShop: (id) =>
+      !doors.open() && walkToDoor(shops.find((shop) => shop.id === id)!),
     setLook: (look) => applyLook(character, look),
     setOwned(ids): void {
       for (const [id, sign] of signs) {
