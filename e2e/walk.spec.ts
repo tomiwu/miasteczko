@@ -9,6 +9,7 @@ import {
   heading,
   openTown,
   position,
+  swing,
   target,
 } from "./helpers";
 
@@ -133,10 +134,13 @@ test("walks with a click: target, arrival, cancel and controls", async ({
   await page.locator("#town-back").dispatchEvent("pointerdown");
   await page.waitForTimeout(200);
   expect(await target(page)).toBeNull();
+  expect(await swing(page)).toBe(0);
 
   await page.mouse.click(640, 330);
   await expect.poll(() => target(page)).not.toBeNull();
   const goal = (await target(page)) as [number, number];
+  // The legs swing during the walk and stop after it.
+  await expect.poll(() => swing(page), { intervals: [50] }).toBeGreaterThan(0);
   await testInfo.attach("rear-view-with-target", {
     body: await page.screenshot({
       path: testInfo.outputPath("rear-click.png"),
@@ -149,7 +153,7 @@ test("walks with a click: target, arrival, cancel and controls", async ({
   expect(Math.hypot(arrived[0] - goal[0], arrived[1] - goal[1])).toBeLessThan(
     0.25,
   );
-  await page.waitForTimeout(300);
+  await expect.poll(() => swing(page)).toBe(0);
   expect(await position(page)).toEqual(arrived);
 
   // An arrow key cancels the click target.

@@ -217,6 +217,8 @@ if (root && viewport) {
       viewport.dataset["pos"] =
         `${active.walker.x.toFixed(1)},${active.walker.z.toFixed(1)}`;
       viewport.dataset["heading"] = active.walker.heading.toFixed(2);
+      // The size of the leg swing. It is zero when the character stands.
+      viewport.dataset["swing"] = active.gait().swing.toFixed(2);
       // The exact townspeople positions. Browser tests check them against walls.
       // A rounded position can be in a wall when the townsperson is not.
       viewport.dataset["crowd"] = active

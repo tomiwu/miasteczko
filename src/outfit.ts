@@ -5,6 +5,13 @@ import { disposeTree, outlined, part, profile, type Vec3 } from "./parts";
 const WHITE = 0xfffaf3;
 const DENIM = 0x5278ac;
 const GOLD = 0xffce68;
+// A leg turns about this height when the character walks.
+export const HIP_HEIGHT = 0.6;
+export const SOLE_CENTER = 0.04;
+const SOLE_RADIUS = 0.124;
+export const SOLE_REACH = SOLE_RADIUS * 1.5;
+// The angle of an arm that hangs at the side.
+export const ARM_REST = 0.42;
 
 function tube(
   color: number,
@@ -28,7 +35,7 @@ function patch(color: number, size: Vec3, center: Vec3) {
 function sleeve(side: number, color: number, short: boolean) {
   const arm = new THREE.Group();
   arm.position.set(side * 0.207, 1.068, 0);
-  arm.rotation.z = side * 0.42;
+  arm.rotation.z = side * ARM_REST;
   // The renderer finds the arm by this mark. A townsperson lifts it to wave.
   arm.userData["side"] = side;
   const hand = part(
@@ -68,6 +75,21 @@ function sleeve(side: number, color: number, short: boolean) {
   return arm;
 }
 
+// The renderer finds a leg by this mark. Walking swings it.
+function hip(side: number) {
+  const leg = new THREE.Group();
+  leg.position.y = HIP_HEIGHT;
+  leg.userData["leg"] = side;
+  return leg;
+}
+
+// Puts parts on the leg at this side. Their height is above the ground.
+function addToLeg(suit: THREE.Group, x: number, ...parts: THREE.Object3D[]) {
+  const leg = suit.children.find((c) => c.userData["leg"] === Math.sign(x))!;
+  for (const item of parts) item.position.y -= HIP_HEIGHT;
+  leg.add(...parts);
+}
+
 function base(top: number, shoes = WHITE, short = false) {
   const suit = new THREE.Group();
   const shirt = profile(
@@ -90,21 +112,20 @@ function base(top: number, shoes = WHITE, short = false) {
       ],
       8,
     );
-    const sole = tube(WHITE, 0.124, 0.124, 0.03, 0.015, x);
-    sole.scale.z = 1.5;
-    sole.position.z = 0.04;
-    suit.add(
-      sleeve(side, top, short),
-      outlined(part(shoe, shoes, [x, 0, 0]), 1.035),
-      sole,
-    );
+    const sole = tube(WHITE, SOLE_RADIUS, SOLE_RADIUS, 0.03, 0.015, x);
+    sole.scale.z = SOLE_REACH / SOLE_RADIUS;
+    sole.position.z = SOLE_CENTER;
+    suit.add(sleeve(side, top, short), hip(side));
+    addToLeg(suit, x, outlined(part(shoe, shoes, [x, 0, 0]), 1.035), sole);
   }
   return suit;
 }
 
 function jeans(suit: THREE.Group, color: number, cuff: number, waist: number) {
   for (const x of [-0.145, 0.145]) {
-    suit.add(
+    addToLeg(
+      suit,
+      x,
       outlined(tube(color, 0.139, 0.11, 0.51, 0.395, x), 1.04),
       tube(cuff, 0.128, 0.128, 0.072, 0.19, x),
     );
@@ -126,7 +147,9 @@ function sports() {
   zip.rotation.x = -0.09;
   suit.add(zip);
   for (const x of [-0.145, 0.145]) {
-    suit.add(
+    addToLeg(
+      suit,
+      x,
       outlined(tube(0x9d80c9, 0.096, 0.078, 0.32, 0.29, x), 1.04),
       outlined(tube(0x7759a3, 0.14, 0.144, 0.27, 0.53, x)),
       patch(WHITE, [0.022, 0.266, 0.029], [x * 1.7, 0.53, 0.1]),
@@ -142,7 +165,7 @@ function dress() {
   skirt.scale.z = 0.8;
   suit.add(outlined(skirt));
   for (const x of [-0.145, 0.145]) {
-    suit.add(tube(WHITE, 0.098, 0.07, 0.35, 0.3, x));
+    addToLeg(suit, x, tube(WHITE, 0.098, 0.07, 0.35, 0.3, x));
   }
   return suit;
 }
@@ -174,7 +197,7 @@ function legs(suit: THREE.Group, top: number) {
   for (const x of [-0.145, 0.145]) {
     const leg = tube(WHITE, 0.098, 0.07, top - 0.13, (top + 0.13) / 2, x);
     leg.userData["skin"] = true;
-    suit.add(leg);
+    addToLeg(suit, x, leg);
   }
 }
 
@@ -197,7 +220,11 @@ function stripes() {
   }
   legs(suit, 0.5);
   for (const x of [-0.145, 0.145]) {
-    suit.add(outlined(tube(0x6f8fd6, 0.139, 0.125, 0.26, 0.52, x), 1.04));
+    addToLeg(
+      suit,
+      x,
+      outlined(tube(0x6f8fd6, 0.139, 0.125, 0.26, 0.52, x), 1.04),
+    );
   }
   return suit;
 }
