@@ -13,42 +13,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  format:
-    name: format
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: npm
-      - run: npm ci
-      - run: npm run format:check
+  ci:
+    uses: tomiwu/actions/.github/workflows/typescript-ci.yml@v1
+    with:
+      node-version: "26.15.1"
+      runs-on: ubuntu-latest
+      format-command: npm run format:check
+      lint-command: npm run lint
+      typecheck-command: npm run typecheck
+      test-command: npm test
+      run-crap: false
 
-  lint:
-    name: lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-
-  typecheck:
-    name: typecheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.2.0
-        with:
-          node-version: 26.15.1
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-
+  # scripts/crap-check.mjs reads coverage/coverage-final.json from the test job.
+  # So test and crap stay local, with the artifact flow.
   test:
     name: test
     runs-on: ubuntu-latest
@@ -127,3 +104,14 @@ jobs:
         with:
           name: e2e-screenshots
           path: test-results/
+
+  gate:
+    needs: [ci, test, crap, build, e2e]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every needed job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: '[[ "$RESULTS" =~ ^success( success)*$ ]]'

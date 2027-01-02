@@ -37,15 +37,15 @@ import {
   assert.equal(cleaned.includes(fakePat), false);
 }
 
-// 2. Checks manifest matches all 7 CI job names.
+// 2. The loop requires only the final CI job gate. The local checks manifest keeps its own checks.
 {
+  assert.deepEqual([...REQUIRED_CI_JOBS], ["gate"]);
   const checksJson = JSON.parse(
     readFileSync(".sandcastle/checks.json", "utf8"),
   ) as {
     checks: [string, string][];
   };
-  const names = checksJson.checks.map(([name]) => name);
-  assert.deepEqual(names, [...REQUIRED_CI_JOBS]);
+  assert.ok(checksJson.checks.length > 0, "local checks manifest is not empty");
 }
 
 // 3. Issue selection, Blocked by #N, loop-failed, and town-layout.md guard.
@@ -146,27 +146,27 @@ import {
   );
 }
 
-// 5. Merge gate: all 7 jobs, skipped allowed, rejected states, wrong head SHA.
+// 5. Merge gate: the job gate, skipped allowed, rejected states, wrong head SHA.
 {
   const sha = "abc1234";
   const allGreen = REQUIRED_CI_JOBS.map((name) => ({
     name,
     status: "completed",
-    conclusion: name === "e2e" ? "skipped" : "success",
+    conclusion: "success",
     headSha: sha,
   }));
   assert.equal(evaluateMergeGate(allGreen, sha).ok, true);
   assert.equal(evaluateMergeGate(allGreen, "other-sha").ok, false);
 
   const withFailure = allGreen.map((j) =>
-    j.name === "crap" ? { ...j, conclusion: "failure" } : j,
+    j.name === "gate" ? { ...j, conclusion: "failure" } : j,
   );
   const failRes = evaluateMergeGate(withFailure, sha);
   assert.equal(failRes.ok, false);
   assert.equal(failRes.pending, false);
 
   const withPending = allGreen.map((j) =>
-    j.name === "build" ? { ...j, status: "in_progress" } : j,
+    j.name === "gate" ? { ...j, status: "in_progress" } : j,
   );
   const pendRes = evaluateMergeGate(withPending, sha);
   assert.equal(pendRes.ok, false);
