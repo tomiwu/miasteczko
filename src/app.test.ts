@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountApp, type AppActions } from "./app";
 import { DEFAULT_LOOK } from "./choices";
-import { createDraft } from "./draft";
+import { createDraft, type Character } from "./draft";
+import type { Warning } from "./save/store";
 import { STRINGS } from "./strings";
 
 // Builds actions like main.ts does. The draft keeps the look.
@@ -9,14 +10,19 @@ function makeActions(
   turnBy: () => void,
   enterTown: () => void = () => undefined,
   leaveRoom: () => void = () => undefined,
+  restored?: Character,
 ): AppActions {
-  const draft = createDraft();
+  const draft = createDraft(restored);
   return {
     turnBy,
     enterTown,
     leaveRoom,
     look: () => draft.look(),
     confirm: () => draft.confirm().look,
+    confirmed: () => draft.confirmed()?.look,
+    coins: () => draft.confirmed()?.coins ?? 0,
+    warning: () => undefined,
+    resetSave: () => undefined,
     choose(category, id) {
       draft.choose(category, id);
       return draft.look();
@@ -364,5 +370,104 @@ describe("shop room screen", () => {
     app.openRoom("salon");
     press("ArrowLeft");
     expect(turnBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("coin balance, saved character and save warning", () => {
+  const saved: Character = {
+    look: { ...DEFAULT_LOOK, name: "cloud", outfit: "dress" },
+    outfits: ["sweater", "sports", "dress", "overalls"],
+    hairStyles: ["ponytail"],
+    coins: 17,
+  };
+  const balance = () => document.getElementById("coin-balance") as HTMLElement;
+  const warning = () => document.getElementById("save-warning") as HTMLElement;
+
+  beforeEach(() => {
+    document.body.innerHTML = '<main id="app"></main>';
+  });
+
+  it("shows the balance with a coin icon after the confirmation only", () => {
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      makeActions(vi.fn()),
+    );
+    click("start-button");
+    click("outfit-button");
+    expect(balance().hidden).toBe(true);
+    click("confirm-button");
+    expect(balance().hidden).toBe(false);
+    expect(balance().textContent).toBe(`${STRINGS.coinIcon}30`);
+    expect(balance().getAttribute("aria-label")).toBe(`${STRINGS.coins}: 30`);
+    click("town-button");
+    expect(balance().hidden).toBe(false);
+    app.openRoom("clothes");
+    expect(balance().hidden).toBe(false);
+    click("room-exit");
+    app.show("title");
+    expect(balance().hidden).toBe(true);
+  });
+
+  it("opens the town for a saved character and shows the saved balance", () => {
+    const enterTown = vi.fn();
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      makeActions(vi.fn(), enterTown, undefined, saved),
+    );
+    click("start-button");
+    expect(app.current()).toBe("town");
+    expect(enterTown).toHaveBeenCalledTimes(1);
+    expect(balance().textContent).toBe(`${STRINGS.coinIcon}17`);
+    click("town-back");
+    expect(
+      document.getElementById("confirmed-screen")?.getAttribute("aria-label"),
+    ).toContain(STRINGS.outfits.dress.label);
+    expect(document.querySelector("#confirmed-screen h2")?.textContent).toBe(
+      `${STRINGS.chosenIcon} ${STRINGS.names.cloud}`,
+    );
+  });
+
+  function withWarning(first: Warning | undefined, resetSave = vi.fn()) {
+    let current = first;
+    mountApp(document.getElementById("app") as HTMLElement, {
+      ...makeActions(vi.fn()),
+      warning: () => current,
+      resetSave() {
+        resetSave();
+        current = undefined;
+      },
+    });
+  }
+
+  it("hides the warning when the save works", () => {
+    withWarning(undefined);
+    expect(warning().hidden).toBe(true);
+  });
+
+  it("shows an icon and a short text when the browser cannot save", () => {
+    withWarning("unwritable");
+    expect(warning().hidden).toBe(false);
+    expect(warning().textContent).toContain(STRINGS.warningIcon);
+    expect(warning().textContent).toContain(STRINGS.warnings.unwritable);
+    expect(document.getElementById("reset-button")?.hidden).toBe(true);
+    // The player can still start the game.
+    click("start-button");
+    expect(document.getElementById("creator-screen")?.hidden).toBe(false);
+  });
+
+  it("resets an unreadable save only after a second click", () => {
+    const resetSave = vi.fn();
+    withWarning("unreadable", resetSave);
+    expect(warning().textContent).toContain(STRINGS.warnings.unreadable);
+    const reset = document.getElementById("reset-button") as HTMLElement;
+    expect(reset.hidden).toBe(false);
+    expect(reset.getAttribute("aria-label")).toBe(STRINGS.reset);
+    click("reset-button");
+    expect(resetSave).not.toHaveBeenCalled();
+    expect(reset.getAttribute("aria-label")).toBe(STRINGS.resetSure);
+    expect(reset.textContent).toContain(STRINGS.resetSure);
+    click("reset-button");
+    expect(resetSave).toHaveBeenCalledTimes(1);
+    expect(warning().hidden).toBe(true);
   });
 });

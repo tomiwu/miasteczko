@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mountApp, type AppHandle } from "./app";
 import { createDraft } from "./draft";
 import { createPreview } from "./preview";
+import { browserStorage, createSaveStore } from "./save/store";
 import { TOWN } from "./logic/townMap";
 import { createTownView, type TownView } from "./render/townView";
 import { STRINGS } from "./strings";
@@ -23,7 +24,10 @@ if (root && viewport) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(...sizeOf());
   viewport.appendChild(renderer.domElement);
-  const draft = createDraft();
+  // A saved character comes back. The town always starts on the square.
+  const store = createSaveStore(browserStorage());
+  const draft = createDraft(store.load());
+  preview.setLook(draft.look());
   // The town builds on the first visit. The title screen opens faster.
   let town: TownView | undefined;
   const app: AppHandle = mountApp(root, {
@@ -34,7 +38,15 @@ if (root && viewport) {
       preview.setLook(draft.look());
       return draft.look();
     },
-    confirm: () => draft.confirm().look,
+    confirm() {
+      const character = draft.confirm();
+      store.save(character);
+      return character.look;
+    },
+    confirmed: () => draft.confirmed()?.look,
+    coins: () => draft.confirmed()?.coins ?? 0,
+    warning: () => store.warning(),
+    resetSave: () => store.reset(),
     enterTown() {
       const character = draft.confirmed();
       if (!character) return;

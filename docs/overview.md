@@ -24,6 +24,30 @@ The confirmed character stayed on the pedestal until the player opened the town.
 The game keeps the character and all four free outfits in memory.
 After deployment, check the live revision and record the result.
 
+### Save
+
+The first confirmation gives 30 coins once.
+It marks the chosen hair style and the four start outfits as owned.
+The game shows the balance with a coin icon.
+
+The game keeps one versioned record in the localStorage key `miasteczko.save`.
+The record has a limit of 64 KiB.
+The game writes it only after a confirmed change.
+The record does not keep a position.
+A player with a saved character starts on the market square after a reload.
+
+| Case | Result |
+| --- | --- |
+| No record | The player makes a character. |
+| Record from version 0 | The game adds the free items and keeps the balance. It gives no coins. |
+| Invalid, too large or unknown version | The game keeps the record. The player plays in memory. |
+| Player confirms a reset | The game removes the unreadable record. |
+| Storage fails or is full | The game shows a warning icon. The player plays in memory. |
+
+The game does not send the save. The `e2e/save.spec.ts` test checks this.
+After deployment, open the live site in a fresh browser profile.
+Check the save, the balance and the restored character, and record the result.
+
 ## Home after the MVP
 
 Start Home only when the town map and the full MVP path are complete.

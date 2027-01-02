@@ -1,3 +1,4 @@
+import { START_COINS } from "./config";
 import {
   DEFAULT_LOOK,
   OUTFITS,
@@ -10,6 +11,8 @@ import {
 export interface Character {
   readonly look: Look;
   readonly outfits: readonly string[];
+  readonly hairStyles: readonly string[];
+  readonly coins: number;
 }
 
 export interface Draft {
@@ -21,9 +24,10 @@ export interface Draft {
 }
 
 // The draft is a preview. Only confirm() changes the confirmed progress.
-export function createDraft(): Draft {
-  let draft: Look = DEFAULT_LOOK;
-  let confirmed: Character | undefined;
+// A restored character is already confirmed. It gets no second grant.
+export function createDraft(restored?: Character): Draft {
+  let draft: Look = restored?.look ?? DEFAULT_LOOK;
+  let confirmed: Character | undefined = restored;
   return {
     look: () => draft,
     choose(category: Category, id: string): boolean {
@@ -34,7 +38,12 @@ export function createDraft(): Draft {
       return true;
     },
     confirm(): Character {
-      confirmed ??= { look: draft, outfits: OUTFITS.map(({ id }) => id) };
+      confirmed ??= {
+        look: draft,
+        outfits: OUTFITS.map(({ id }) => id),
+        hairStyles: [draft.hairStyle],
+        coins: START_COINS,
+      };
       return confirmed;
     },
     confirmed: () => confirmed,
