@@ -72,7 +72,9 @@ class Model {
 
   mesh(b: Box, name: string) {
     const mesh = new T.Mesh(mergeGeometries(this.parts), paint);
-    mesh.add(new T.Mesh(mergeGeometries(this.edges), ink));
+    if (this.edges.length) {
+      mesh.add(new T.Mesh(mergeGeometries(this.edges), ink));
+    }
     mesh.name = name;
     mesh.rotation.y = -b.a;
     mesh.position.set(b.x, 0, b.z);
@@ -410,4 +412,67 @@ export function house(b: Box, i: number, name: string) {
     m.put(new T.SphereGeometry(0.1, 5, 3), gold, 0.42, 1.1, b.hv + 0.12);
   }
   return m.mesh(b, name);
+}
+
+// Each digit is a list of bars on a grid of 3 × 5 pixels.
+// A bar is [left column, top row, columns, rows].
+type Bar = readonly [number, number, number, number];
+const TOP: Bar = [0, 0, 3, 1];
+const MIDDLE: Bar = [0, 2, 3, 1];
+const BOTTOM: Bar = [0, 4, 3, 1];
+const RIGHT: Bar = [2, 0, 1, 5];
+const UPPER_LEFT: Bar = [0, 0, 1, 3];
+const DIGITS: readonly (readonly Bar[])[] = [
+  [TOP, BOTTOM, RIGHT, [0, 0, 1, 5]],
+  [BOTTOM, [1, 0, 1, 5], [0, 1, 1, 1]],
+  [TOP, MIDDLE, BOTTOM, [2, 1, 1, 1], [0, 3, 1, 1]],
+  [TOP, MIDDLE, BOTTOM, RIGHT],
+  [UPPER_LEFT, MIDDLE, RIGHT],
+  [TOP, MIDDLE, BOTTOM, [0, 1, 1, 1], [2, 3, 1, 1]],
+  [TOP, MIDDLE, BOTTOM, [0, 0, 1, 5], [2, 3, 1, 1]],
+  [TOP, RIGHT],
+  [TOP, MIDDLE, BOTTOM, RIGHT, [0, 0, 1, 5]],
+  [TOP, MIDDLE, BOTTOM, RIGHT, UPPER_LEFT],
+];
+const PIXEL = 0.14;
+const BOARD_Y = 2.1;
+
+// A small sign on a post. It shows a house icon, a coin and the price.
+// It has no letters. The front of the sign looks along the box angle.
+// The town has many signs, so each one uses few flat shapes.
+export function parcelSign(box: Box, price: number, name: string) {
+  const m = new Model();
+  const rect = (
+    c: number,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+  ) => m.put(new T.PlaneGeometry(w, h), c, x, y, z);
+  m.put(
+    new T.CylinderGeometry(0.11, 0.11, 1.8, 3, 1, true),
+    0x95614a,
+    0,
+    0.9,
+    -0.12,
+  );
+  rect(cream, 0, BOARD_Y, 0, 2.7, 1.1);
+  m.put(new T.PlaneGeometry(2.7, 1.1).rotateY(Math.PI), cream, 0, BOARD_Y, 0);
+  rect(0xff8fb1, -0.95, BOARD_Y - 0.1, 0.03, 0.6, 0.42);
+  // A half circle with two segments is a triangle.
+  const roof = new T.CircleGeometry(0.42, 2, 0, Math.PI);
+  m.put(roof, 0xce5960, -0.95, BOARD_Y + 0.1, 0.04);
+  rect(0x895473, -0.95, BOARD_Y - 0.2, 0.04, 0.14, 0.22);
+  m.put(new T.CircleGeometry(0.25, 6), gold, -0.3, BOARD_Y, 0.03);
+  const digits = String(price).split("").map(Number);
+  const left = 0.65 - (digits.length * 4 - 1) * (PIXEL / 2);
+  digits.forEach((digit, d) => {
+    for (const [col, row, cols, rows] of DIGITS[digit]!) {
+      const x = left + (d * 4 + col + cols / 2) * PIXEL;
+      const y = BOARD_Y + (2.5 - row - rows / 2) * PIXEL;
+      rect(slate, x, y, 0.03, cols * PIXEL, rows * PIXEL);
+    }
+  });
+  return m.mesh(box, name);
 }

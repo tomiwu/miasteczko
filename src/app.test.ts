@@ -400,6 +400,7 @@ describe("coin balance, saved character and save warning", () => {
     look: { ...DEFAULT_LOOK, name: "cloud", outfit: "dress" },
     outfits: ["sweater", "sports", "dress", "overalls"],
     hairStyles: ["ponytail"],
+    parcels: [],
     coins: 17,
   };
   const balance = () => document.getElementById("coin-balance") as HTMLElement;
@@ -529,6 +530,7 @@ describe("salon mirror", () => {
     look: { ...DEFAULT_LOOK, hairStyle: "bob", hairColor: "blue" },
     outfits: ["sweater", "sports", "dress", "overalls"],
     hairStyles: ["bob", "curls"],
+    parcels: [],
     coins: 17,
   };
   const option = (id: string) => document.getElementById(id) as HTMLElement;
@@ -712,6 +714,7 @@ describe("fitting room", () => {
     look: { ...DEFAULT_LOOK, outfit: "dress" },
     outfits: ["sweater", "sports", "dress", "overalls", "hoodie"],
     hairStyles: ["ponytail"],
+    parcels: [],
     coins: 17,
   };
   const option = (id: string) => document.getElementById(id) as HTMLElement;

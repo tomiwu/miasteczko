@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { ORIGIN, PORT } from "./e2e/origin";
 
 const executablePath = process.env.CHROME_PATH || undefined;
 
@@ -11,7 +12,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:4173/miasteczko/",
+    baseURL: ORIGIN,
     viewport: { width: 1280, height: 720 },
     launchOptions: {
       executablePath,
@@ -26,7 +27,8 @@ export default defineConfig({
   },
   webServer: {
     command: "node scripts/serve-dist.mjs",
-    url: "http://127.0.0.1:4173/miasteczko/",
+    env: { PORT },
+    url: ORIGIN,
     reuseExistingServer: false,
     timeout: 15_000,
   },

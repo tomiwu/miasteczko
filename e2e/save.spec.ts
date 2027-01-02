@@ -1,8 +1,8 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { TOWN } from "../src/logic/townMap";
+import { ORIGIN } from "./origin";
 
 const KEY = "miasteczko.save";
-const ORIGIN = "http://127.0.0.1:4173/miasteczko/";
 
 // Records each request. The save must stay in the browser.
 function watch(page: Page): { requests: Request[]; errors: string[] } {
@@ -44,7 +44,8 @@ test("gives 30 coins once, saves the character and restores it after two reloads
   await page.screenshot({ path: "test-results/save-confirmed.png" });
   const written = await stored(page);
   expect(JSON.parse(written ?? "{}")).toMatchObject({
-    version: 1,
+    version: 2,
+    parcels: [],
     coins: 30,
     hairStyles: ["braids"],
     outfits: ["sweater", "sports", "dress", "overalls"],

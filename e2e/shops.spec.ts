@@ -1,3 +1,4 @@
+import { ORIGIN } from "./origin";
 import { ROOM_WAIT } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import * as THREE from "three";
@@ -12,7 +13,7 @@ async function openTown(page: Page): Promise<string[]> {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("request", (request) => {
-    if (!request.url().startsWith("http://127.0.0.1:4173/miasteczko/")) {
+    if (!request.url().startsWith(ORIGIN)) {
       problems.push(`outside request: ${request.url()}`);
     }
   });

@@ -8,7 +8,9 @@ import {
   type Point,
   type Side,
 } from "./geometry";
+import { avenues, buildParcels, type Parcel } from "./parcels";
 import { banksAt, buildRiver, type BankRow } from "./river";
+import { SHOP_SITES } from "./shops";
 
 // One scale for the whole town. One world unit is 1 / SCALE metres.
 export const SCALE = 0.26;
@@ -82,6 +84,8 @@ export interface TownMap {
   readonly landmarks: readonly Landmark[];
   readonly streets: readonly Street[];
   readonly sites: readonly Site[];
+  // Free land for sale. The map lists every parcel as free. A save sets the owner.
+  readonly parcels: readonly Parcel[];
   readonly square: Box;
   readonly market: readonly Box[];
   readonly gardens: readonly Box[];
@@ -256,7 +260,20 @@ function buildSite(spec: SiteSpec, street: Street): Site {
   };
 }
 
-function buildTrees(map: TownMap, blocked: Box[]): Box[] {
+// Places for trees between the pairs of parcel rows.
+function avenuePoints(bounds: TownMap["bounds"]): Point[] {
+  const count = Math.floor((bounds.maxX - bounds.minX - 3) / 2);
+  return avenues(bounds).flatMap((z) =>
+    Array.from({ length: count }, (_, i) => ({
+      x: bounds.minX + 2 + i * 2,
+      z,
+    })),
+  );
+}
+
+// Trees stand closer to a parcel than to a building. The character can still
+// walk between the trunk and the parcel.
+function buildTrees(map: TownMap, blocked: Box[], lots: Box[]): Box[] {
   const { minX, maxX, minZ, maxZ } = map.bounds;
   const trees: Box[] = [];
   const dry = (x: number, z: number) => {
@@ -267,6 +284,7 @@ function buildTrees(map: TownMap, blocked: Box[]): Box[] {
     if (!dry(x, z)) return;
     const tree = { x, z, hu: 0.38, hv: 0.38, a: 0 };
     if (blocked.some((b) => boxContains(b, tree, 3.4))) return;
+    if (lots.some((b) => boxContains(b, tree, 2.28))) return;
     if (!trees.some((t) => boxContains(t, tree, 3.8))) trees.push(tree);
   };
   for (let z = minZ; z < maxZ; z += 4.6) {
@@ -274,6 +292,7 @@ function buildTrees(map: TownMap, blocked: Box[]): Box[] {
     plant(west - 3.5, z);
     plant(east + 3.5, z);
   }
+  avenuePoints(map.bounds).forEach(({ x, z }) => plant(x, z));
   // Use fixed offsets to give each grove an irregular edge.
   for (let z = minZ + 2; z < maxZ - 1; z += 7) {
     for (let x = minX + 2; x < maxX - 1; x += 7) {
@@ -396,6 +415,7 @@ function buildMap(): TownMap {
     landmarks,
     streets,
     sites,
+    parcels: [],
     square,
     ...aroundSquare(square),
     beach,
@@ -421,7 +441,28 @@ function buildMap(): TownMap {
   ];
   const market = [...map.market];
   for (const street of streets) streetHouses(street.box, blocked, market);
-  return { ...map, market, trees: buildTrees(map, [...blocked, ...market]) };
+  const parcels = buildParcels({
+    sites,
+    shopSites: Object.values(SHOP_SITES),
+    roads: [...streets.map((s) => s.box), ...paths],
+    blocked: [
+      ...blocked,
+      map.park,
+      ...market,
+      ...map.gardens,
+      ...map.furniture.map((item) => item.box),
+      ...pools,
+    ],
+    river: map.river,
+    bounds: map.bounds,
+  });
+  // Trees keep off each parcel and its access point.
+  const lots = parcels.flatMap((p) => [
+    p.box,
+    { ...p.access, hu: 0.2, hv: 0.2, a: 0 },
+  ]);
+  const trees = buildTrees(map, [...blocked, ...market], lots);
+  return { ...map, market, parcels, trees };
 }
 
 export const TOWN: TownMap = buildMap();

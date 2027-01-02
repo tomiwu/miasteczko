@@ -33,7 +33,7 @@ The game shows the balance with a coin icon.
 The game keeps one versioned record in the localStorage key `miasteczko.save`.
 The record has a limit of 64 KiB.
 The game writes it only after a confirmed change.
-The record does not keep a position.
+The record keeps the IDs of the owned parcels. It does not keep a position.
 A player with a saved character starts on the market square after a reload.
 
 ### Salon mirror
@@ -110,6 +110,7 @@ The tests use an in-memory audio fake and check that only one loop plays.
 | --- | --- |
 | No record | The player makes a character. |
 | Record from version 0 | The game adds the free items and keeps the balance. It gives no coins. |
+| Record from version 1 | The game adds an empty list of owned parcels. It keeps all other progress. |
 | Invalid, too large or unknown version | The game keeps the record. The player plays in memory. |
 | Player confirms a reset | The game removes the unreadable record. |
 | Storage fails or is full | The game shows a warning icon. The player plays in memory. |
@@ -201,6 +202,33 @@ The map also lists the streets and the Home sites.
 A free house is solid. A building plot is empty.
 Each site has an ID, a type, a boundary and a door on a street.
 Tests compare the map with the layout table and the PNG pixels.
+
+### Parcels
+
+`src/logic/parcels.ts` divides the free land into parcels.
+A parcel is plain data. It has a stable string ID, a box on the town map, an access point, a price in coins and an owner.
+The owner is `null` or a player ID. The local player is `me`. A server can send the same data later.
+The prices are in `src/config.ts`. A free house costs 20 coins. An empty plot costs 10 coins.
+
+The parcels are:
+
+- the free houses and the reserved plots of the site list. The two shop houses are not parcels.
+- new parcels in all the empty grass of both river banks. They stand in rows, with trees between the pairs of rows.
+
+Landmarks, shops, streets, paths, parks, the square, the river and the houses of the town are not parcels.
+Each new parcel has free ground on every side, so the character can walk around it.
+Its access point is on the side that is closest to a street or a path.
+A strip along the river stays free for trees. A test checks that no other free land has space for a parcel.
+A house on every parcel still leaves a route to each access point.
+The map lists every parcel as free. The save sets the owner.
+The save keeps only the IDs of the owned parcels. Do not change an ID after a release.
+A test fails when a change to the map moves a parcel. Add a save migration before you accept the new layout.
+
+The town shows soft white borders on the ground.
+Each free parcel has a small sign with a house icon, a coin and the price. The sign has no letters.
+The overhead view shows thick dark borders, also through the trees.
+The view removes the sign of an owned parcel.
+This change has no buy control. A later change adds it.
 
 `src/logic/path.ts` routes a click. A route to the other bank uses a bridge.
 `src/logic/walker.ts` moves the character with the arrow keys or along a route.

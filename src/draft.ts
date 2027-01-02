@@ -14,6 +14,8 @@ export interface Character {
   readonly look: Look;
   readonly outfits: readonly string[];
   readonly hairStyles: readonly string[];
+  // IDs of the parcels that the player owns.
+  readonly parcels: readonly string[];
   readonly coins: number;
 }
 
@@ -61,6 +63,7 @@ export function createDraft(restored?: Character): Draft {
         look: draft,
         outfits: OUTFITS.map(({ id }) => id),
         hairStyles: [draft.hairStyle],
+        parcels: [],
         coins: START_COINS,
       };
       return confirmed;

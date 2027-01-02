@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { boxContains } from "../logic/geometry";
+import { boxContains, distance } from "../logic/geometry";
 import { createRouter } from "../logic/path";
 import { createTerrain } from "../logic/terrain";
 import {
@@ -14,7 +14,10 @@ import {
   MARK_PLOT,
   buildOverheadMarks,
   buildTownScene,
+  showStrongBorders,
+  signName,
 } from "./townScene";
+import { parcelSign } from "./models";
 
 function meshes(root: THREE.Object3D): THREE.Mesh[] {
   const found: THREE.Mesh[] = [];
@@ -138,7 +141,11 @@ describe("town scene", () => {
     const solids = [...solidBoxes(TOWN), TOWN.castleApproach];
     const v = new THREE.Vector3();
     const models = meshes(scene).filter(
-      (m) => m.name && m.name !== "door" && !(m instanceof THREE.InstancedMesh),
+      (m) =>
+        m.name &&
+        m.name !== "door" &&
+        !m.name.startsWith("sign-") &&
+        !(m instanceof THREE.InstancedMesh),
     );
     expect(models.length).toBeGreaterThan(20);
     for (const m of models) {
@@ -238,5 +245,68 @@ describe("overhead marks", () => {
   it("draws nothing extra for a site without a route", () => {
     const bare = buildOverheadMarks(TOWN, new Map());
     expect(meshes(bare)).toHaveLength(TOWN.sites.length * 2);
+  });
+});
+
+describe("parcel borders and signs", () => {
+  const scene = buildTownScene(TOWN);
+  const signs = TOWN.parcels.map((p) => ({
+    parcel: p,
+    sign: scene.getObjectByName(signName(p.id)) as THREE.Mesh,
+  }));
+  const borders = scene.getObjectByName("parcel-borders")!;
+
+  it("puts one sign with a house icon and a price on each free parcel", () => {
+    for (const { parcel, sign } of signs) {
+      expect(sign, parcel.id).toBeDefined();
+      expect(sign.geometry.getAttribute("position").count).toBeGreaterThan(60);
+    }
+    const owned = { ...TOWN.parcels[0]!, owner: "me" };
+    const rest = buildTownScene({ ...TOWN, parcels: [owned] });
+    expect(rest.getObjectByName(signName(owned.id))).toBeUndefined();
+  });
+
+  it("draws a longer price with more digits", () => {
+    const count = (price: number) =>
+      parcelSign(TOWN.parcels[0]!.box, price, "x").geometry.getAttribute(
+        "position",
+      ).count;
+    expect(count(100)).toBeGreaterThan(count(10));
+    expect(count(10)).toBeGreaterThan(count(1));
+  });
+
+  it("stands each sign outside its parcel, away from the access point", () => {
+    for (const { parcel, sign } of signs) {
+      expect(boxContains(parcel.box, sign.position), parcel.id).toBe(false);
+      expect(distance(sign.position, parcel.access), parcel.id).toBeGreaterThan(
+        0.6,
+      );
+      expect(distance(sign.position, parcel.box), parcel.id).toBeLessThan(5);
+    }
+  });
+
+  it("shows soft borders in play and strong borders in the overhead view", () => {
+    const [soft, strong] = borders.children as THREE.Mesh[];
+    const opacity = (m: THREE.Mesh) =>
+      (m.material as THREE.MeshToonMaterial).opacity;
+    expect(soft!.visible).toBe(true);
+    expect(strong!.visible).toBe(false);
+    expect(opacity(strong!)).toBeGreaterThan(opacity(soft!));
+    showStrongBorders(scene, true);
+    expect([soft!.visible, strong!.visible]).toEqual([false, true]);
+    showStrongBorders(scene, false);
+    expect([soft!.visible, strong!.visible]).toEqual([true, false]);
+  });
+
+  it("lays the borders flat on the ground, outside every parcel", () => {
+    const soft = borders.children[0] as THREE.Mesh;
+    const p = soft.geometry.getAttribute("position");
+    const boxes = TOWN.parcels.map((parcel) => parcel.box);
+    for (let i = 0; i < p.count; i++) {
+      expect(p.getY(i)).toBeGreaterThan(0.05);
+      expect(p.getY(i)).toBeLessThan(0.1);
+      const at = { x: p.getX(i), z: p.getZ(i) };
+      expect(boxes.some((b) => boxContains(b, at, -0.01))).toBe(false);
+    }
   });
 });

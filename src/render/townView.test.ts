@@ -493,3 +493,30 @@ describe("town view click target", () => {
     expect(rings()).toBe(false);
   });
 });
+
+describe("town view parcels", () => {
+  const ids = TOWN.parcels.map((p) => p.id);
+  const sign = (id: string) => view.scene.getObjectByName(`sign-${id}`);
+
+  it("hides the sign of an owned parcel and shows it again", () => {
+    expect(ids.every((id) => sign(id))).toBe(true);
+    view.setOwned([ids[1]!, ids[2]!]);
+    expect(sign(ids[1]!)).toBeUndefined();
+    expect(sign(ids[2]!)).toBeUndefined();
+    expect(sign(ids[0]!)).toBeDefined();
+    view.setOwned([ids[2]!]);
+    expect(sign(ids[1]!)).toBeDefined();
+    expect(sign(ids[2]!)).toBeUndefined();
+    view.setOwned([]);
+    expect(ids.every((id) => sign(id))).toBe(true);
+  });
+
+  it("shows strong borders only in the overhead view", () => {
+    const [soft, strong] =
+      view.scene.getObjectByName("parcel-borders")!.children;
+    view.setOverhead(true);
+    expect([soft!.visible, strong!.visible]).toEqual([false, true]);
+    view.setOverhead(false);
+    expect([soft!.visible, strong!.visible]).toEqual([true, false]);
+  });
+});
