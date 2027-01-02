@@ -520,3 +520,34 @@ describe("town view parcels", () => {
     expect([soft!.visible, strong!.visible]).toEqual([true, false]);
   });
 });
+
+describe("town view townspeople", () => {
+  it("adds 8 to 12 townspeople that the scene draws", () => {
+    const people = view.others();
+    expect(people.length).toBeGreaterThanOrEqual(8);
+    expect(people.length).toBeLessThanOrEqual(12);
+    const named = view.scene.getObjectsByProperty("name", "character");
+    // The player and each townsperson use the same character model.
+    expect(named).toHaveLength(people.length + 1);
+  });
+
+  it("moves them in the scene while time passes", () => {
+    const before = view.others().map((p) => `${p.x},${p.z}`);
+    for (let i = 0; i < 600; i++) {
+      view.step(1 / 30);
+    }
+    expect(view.others().map((p) => `${p.x},${p.z}`)).not.toEqual(before);
+  });
+
+  it("keeps them still while a shop room is open", () => {
+    view.visit("church");
+    view.toSquare();
+    const shop = buildShops(TOWN)[0]!;
+    Object.assign(view.walker, { x: shop.exit.x, z: shop.exit.z });
+    view.step(1 / 30);
+    expect(view.roomOpen()).toBe(true);
+    const before = view.others().map((p) => `${p.x},${p.z}`);
+    view.step(1);
+    expect(view.others().map((p) => `${p.x},${p.z}`)).toEqual(before);
+  });
+});

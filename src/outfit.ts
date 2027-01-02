@@ -29,6 +29,8 @@ function sleeve(side: number, color: number, short: boolean) {
   const arm = new THREE.Group();
   arm.position.set(side * 0.207, 1.068, 0);
   arm.rotation.z = side * 0.42;
+  // The renderer finds the arm by this mark. A townsperson lifts it to wave.
+  arm.userData["side"] = side;
   const hand = part(
     new THREE.SphereGeometry(0.061, 6, 4),
     WHITE,

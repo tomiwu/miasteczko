@@ -216,6 +216,11 @@ if (root && viewport) {
       viewport.dataset["pos"] =
         `${active.walker.x.toFixed(1)},${active.walker.z.toFixed(1)}`;
       viewport.dataset["heading"] = active.walker.heading.toFixed(2);
+      // The townspeople positions. Browser tests check that they move.
+      viewport.dataset["crowd"] = active
+        .others()
+        .map((o) => `${o.x.toFixed(1)},${o.z.toFixed(1)}`)
+        .join(";");
       // The end of the click route. It is empty when the walk is over.
       viewport.dataset["target"] = active.target.visible
         ? `${active.target.position.x.toFixed(1)},${active.target.position.z.toFixed(1)}`

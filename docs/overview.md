@@ -279,3 +279,28 @@ Require all seven jobs on `main`.
 Test the exact build before deployment.
 Check the live site after deployment.
 Keep the release result separate from the merge result.
+
+## Townspeople
+
+`src/logic/townsfolk.ts` makes 10 townspeople with a fixed seed, so tests repeat.
+Each one has an invented look from the same options as the player. It has no real name.
+The look uses the same character model and parts as the player.
+A townsperson is an `OtherCharacter` (`src/logic/otherCharacter.ts`).
+It has a position, a direction, a look, an animation and an emoji.
+The renderer `src/render/others.ts` reads only this entity.
+A real player can use the same entity later.
+
+A townsperson walks a route between stops.
+The stops are street points, the two shop doors and the benches.
+It waits at a shop door or a bench. The router `src/logic/path.ts` makes the routes.
+The walk uses the same terrain check as the player, so it stays out of solid objects and the river.
+A townsperson stops if the player or another townsperson is in the way.
+It then steps to the side. If it cannot move for 3 seconds, it picks a new stop.
+
+When the player comes within 5 units, the townsperson turns and waves.
+A bubble shows a heart or a star. The bubble has no text.
+The townsperson waves again only after 20 seconds.
+
+Unit tests in `src/logic/townsfolk.test.ts` check the look, the seed, the waypoints, the waves and the space between bodies.
+The browser test `e2e/townspeople.spec.ts` checks that townspeople move and stay on free ground.
+The town draws only the townspeople within the fog distance, to keep the frame rate high.
