@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountApp, type AppActions } from "./app";
 import { DEFAULT_LOOK } from "./choices";
 import { createDraft, type Character } from "./draft";
+import { hairPrice } from "./logic/salon";
 import type { Warning } from "./save/store";
 import { STRINGS } from "./strings";
 
@@ -14,6 +15,9 @@ function makeActions(
 ): AppActions {
   const draft = createDraft(restored);
   return {
+    hairPrice: (style) => hairPrice(draft.confirmed(), style),
+    previewHair: () => undefined,
+    confirmHair: (style, color) => draft.restyle(style, color)?.look,
     turnBy,
     enterTown,
     leaveRoom,
@@ -196,7 +200,11 @@ describe("mountApp", () => {
     }
 
     function chosenIds(group: string): string[] {
-      return [...document.querySelectorAll(`.group-${group} .choice`)]
+      return [
+        ...document.querySelectorAll(
+          `:is(#creator-screen, #outfit-screen) .group-${group} .choice`,
+        ),
+      ]
         .filter((b) => b.getAttribute("aria-pressed") === "true")
         .map((b) => b.id);
     }
@@ -220,7 +228,11 @@ describe("mountApp", () => {
       for (const group of Object.keys(DEFAULT_LOOK)) {
         expect(chosenIds(group)).toHaveLength(1);
       }
-      const marks = [...document.querySelectorAll<HTMLElement>(".mark")];
+      const marks = [
+        ...document.querySelectorAll<HTMLElement>(
+          ":is(#creator-screen, #outfit-screen) .mark",
+        ),
+      ];
       expect(marks.filter((mark) => !mark.hidden)).toHaveLength(6);
       expect(marks[0]?.textContent).toBe(STRINGS.chosenIcon);
     });
@@ -270,8 +282,12 @@ describe("mountApp", () => {
 
     it("offers six hair styles and exactly eight hair colors", () => {
       mountApp(root, makeActions(turnBy));
-      expect(document.querySelectorAll(".choice-hairStyle")).toHaveLength(6);
-      expect(document.querySelectorAll(".choice-hairColor")).toHaveLength(8);
+      expect(
+        document.querySelectorAll("#hair-panel .choice-hairStyle"),
+      ).toHaveLength(6);
+      expect(
+        document.querySelectorAll("#hair-panel .choice-hairColor"),
+      ).toHaveLength(8);
       expect(chosenIds("hairStyle")).toEqual(["choice-hairStyle-ponytail"]);
       expect(chosenIds("hairColor")).toEqual(["choice-hairColor-pink"]);
     });
@@ -501,5 +517,133 @@ describe("coin balance, saved character and save warning", () => {
     app.openRoom("salon");
     expect(button.hidden).toBe(false);
     expect(toggleMute).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("salon mirror", () => {
+  const saved: Character = {
+    look: { ...DEFAULT_LOOK, hairStyle: "bob", hairColor: "blue" },
+    outfits: ["sweater", "sports", "dress", "overalls"],
+    hairStyles: ["bob", "curls"],
+    coins: 17,
+  };
+  const option = (id: string) => document.getElementById(id) as HTMLElement;
+  const disabled = (id: string) =>
+    (document.getElementById(id) as HTMLButtonElement).disabled;
+  let previews: string[];
+  let confirmHair: ReturnType<typeof vi.fn>;
+
+  function openMirror(): ReturnType<typeof mountApp> {
+    document.body.innerHTML = '<main id="app"></main>';
+    const actions = makeActions(vi.fn(), undefined, undefined, saved);
+    previews = [];
+    actions.previewHair = (look) => {
+      previews.push(`${look.hairStyle},${look.hairColor}`);
+    };
+    confirmHair = vi.spyOn(actions, "confirmHair");
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      actions,
+    );
+    app.show("town");
+    app.openRoom("salon");
+    return app;
+  }
+
+  it("shows the current hair first and a price on each new style", () => {
+    openMirror();
+    expect(previews).toEqual(["bob,blue"]);
+    expect(option("mirror").hidden).toBe(false);
+    expect(option("mirror-hairStyle-bob").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(option("mirror-hairColor-blue").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    const badges = [...document.querySelectorAll<HTMLElement>(".price")];
+    expect(badges).toHaveLength(6);
+    const shown = badges.filter((badge) => !badge.hidden);
+    expect(shown.map((badge) => badge.textContent)).toEqual(
+      Array(4).fill(`${STRINGS.coinIcon} 2`),
+    );
+    expect(shown[0]?.getAttribute("aria-label")).toBe(
+      `${STRINGS.mirror.price}: 2`,
+    );
+    expect(
+      option("mirror-hairStyle-bob").querySelector(".price"),
+    ).toHaveProperty("hidden", true);
+    expect(document.getElementById("mirror-note")?.hidden).toBe(true);
+    expect(disabled("mirror-confirm")).toBe(true);
+    expect(disabled("mirror-cancel")).toBe(true);
+  });
+
+  it("previews a new color for free and keeps the owned style", () => {
+    openMirror();
+    click("mirror-hairColor-mint");
+    click("mirror-hairStyle-curls");
+    expect(previews.at(-1)).toBe("curls,mint");
+    expect(disabled("mirror-confirm")).toBe(false);
+    expect(confirmHair).not.toHaveBeenCalled();
+    expect(document.getElementById("coin-count")?.textContent).toBe("17");
+  });
+
+  it("confirms an owned style and color once and keeps the balance", () => {
+    openMirror();
+    click("mirror-hairColor-red");
+    click("mirror-confirm");
+    expect(confirmHair).toHaveBeenCalledWith("bob", "red");
+    expect(disabled("mirror-confirm")).toBe(true);
+    click("mirror-confirm");
+    expect(confirmHair).toHaveBeenCalledTimes(1);
+    expect(previews.at(-1)).toBe("bob,red");
+    expect(document.getElementById("coin-count")?.textContent).toBe("17");
+  });
+
+  it("keeps an unowned style in preview and shows a lock", () => {
+    openMirror();
+    click("mirror-hairStyle-braids");
+    expect(previews.at(-1)).toBe("braids,blue");
+    expect(document.getElementById("mirror-note")?.hidden).toBe(false);
+    expect(disabled("mirror-confirm")).toBe(true);
+    expect(disabled("mirror-cancel")).toBe(false);
+    click("mirror-confirm");
+    expect(confirmHair).not.toHaveBeenCalled();
+  });
+
+  it("drops the preview on cancel and stays in the mirror", () => {
+    const app = openMirror();
+    click("mirror-hairStyle-braids");
+    click("mirror-hairColor-pink");
+    click("mirror-cancel");
+    expect(previews.at(-1)).toBe("bob,blue");
+    expect(app.current()).toBe("room");
+    expect(option("mirror-hairStyle-bob").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(disabled("mirror-cancel")).toBe(true);
+    expect(confirmHair).not.toHaveBeenCalled();
+  });
+
+  it("drops the preview on exit and opens with the saved hair again", () => {
+    const app = openMirror();
+    click("mirror-hairStyle-waves");
+    click("room-exit");
+    expect(app.current()).toBe("town");
+    expect(previews.at(-1)).toBe("bob,blue");
+    expect(confirmHair).not.toHaveBeenCalled();
+    expect(document.getElementById("coin-count")?.textContent).toBe("17");
+    app.openRoom("salon");
+    expect(option("mirror-hairStyle-bob").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("hides the mirror in the clothes shop", () => {
+    const app = openMirror();
+    click("room-exit");
+    const before = previews.length;
+    app.openRoom("clothes");
+    expect(option("mirror").hidden).toBe(true);
+    expect(previews).toHaveLength(before);
   });
 });

@@ -36,6 +36,21 @@ The game writes it only after a confirmed change.
 The record does not keep a position.
 A player with a saved character starts on the market square after a reload.
 
+### Salon mirror
+
+The hair salon opens a mirror view. It shows the confirmed character first.
+The player can try the six creator hair styles and the eight colors.
+A price badge with a coin icon shows on each style that the player does not own.
+A new style costs 2 coins once. A color is free.
+
+A preview changes only the mirror picture. It never changes the balance.
+The confirm button works for an owned style with any color. It keeps the hair in the town and in the save.
+A style that the player does not own stays in preview. Buying is not available yet.
+The cancel button and the exit button drop an unfinished preview.
+The `e2e/mirror.spec.ts` test checks preview, cancel, exit, a free confirm and a reload.
+It compares the hair in the mirror with the hair of the town character.
+After deployment, check the mirror on the live site and record the result.
+
 ### Sound
 
 The game makes one calm music loop in code. It uses no audio file and no network.

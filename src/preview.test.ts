@@ -73,6 +73,21 @@ describe("createPreview", () => {
     expect(TURN_STEP).toBeCloseTo(Math.PI / 4);
   });
 
+  it("turns to the front by the shortest way", () => {
+    const preview = createPreview(1280, 720);
+    preview.turnBy(7);
+    settle(preview);
+    expect(preview.yawDegrees()).toBe(315);
+    preview.faceFront();
+    settle(preview);
+    expect(preview.yawDegrees()).toBe(0);
+    preview.turnBy(2);
+    settle(preview);
+    preview.faceFront();
+    settle(preview);
+    expect(preview.yawDegrees()).toBe(0);
+  });
+
   it("wraps a turn to the left into 0..359 degrees", () => {
     const preview = createPreview(1280, 720);
     preview.turnBy(-1);
