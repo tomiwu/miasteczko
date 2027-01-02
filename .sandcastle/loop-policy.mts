@@ -170,6 +170,8 @@ export function selectNextReadyIssue(
     hasTownLayoutOnMain: boolean;
     openPrIssueNumbers?: readonly number[];
     skipArt?: boolean;
+    /** Keep only issues with the art label. */
+    onlyArt?: boolean;
   } = {
     hasTownLayoutOnMain: true,
   },
@@ -183,6 +185,7 @@ export function selectNextReadyIssue(
       return false;
     if (issue.number === 9 && !opts.hasTownLayoutOnMain) return false;
     if (opts.skipArt && isArtIssue(issue.labels)) return false;
+    if (opts.onlyArt && !isArtIssue(issue.labels)) return false;
     const deps = parseBlockedBy(issue.body);
     return deps.every((depNum) => byNumber.get(depNum)?.state === "CLOSED");
   });

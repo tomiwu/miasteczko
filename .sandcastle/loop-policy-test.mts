@@ -229,4 +229,55 @@ import {
   );
 }
 
+// 9. onlyArt keeps only ready issues with the art label.
+{
+  const issues = [
+    {
+      number: 60,
+      title: "code",
+      body: "",
+      state: "OPEN" as const,
+      labels: ["Sandcastle", "priority: critical"],
+    },
+    {
+      number: 61,
+      title: "art",
+      body: "",
+      state: "OPEN" as const,
+      labels: ["Sandcastle", "art"],
+    },
+    {
+      number: 62,
+      title: "blocked art",
+      body: "Blocked by #60",
+      state: "OPEN" as const,
+      labels: ["Sandcastle", "art"],
+    },
+  ];
+  assert.equal(
+    selectNextReadyIssue(issues, { hasTownLayoutOnMain: true })?.number,
+    60,
+  );
+  assert.equal(
+    selectNextReadyIssue(issues, { hasTownLayoutOnMain: true, onlyArt: true })
+      ?.number,
+    61,
+  );
+  assert.equal(
+    selectNextReadyIssue([issues[0]!], {
+      hasTownLayoutOnMain: true,
+      onlyArt: true,
+    }),
+    null,
+  );
+  assert.equal(
+    selectNextReadyIssue(issues, {
+      hasTownLayoutOnMain: true,
+      onlyArt: true,
+      skipArt: true,
+    }),
+    null,
+  );
+}
+
 console.log("All loop-policy tests passed.");
