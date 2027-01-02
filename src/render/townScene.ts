@@ -1,12 +1,9 @@
 import * as THREE from "three";
-import {
-  boxesOverlap,
-  sidePoint,
-  type Box,
-  type Point,
-} from "../logic/geometry";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { boxesOverlap, strip, type Box, type Point } from "../logic/geometry";
 import { buildShops, type ShopId } from "../logic/shops";
-import { DOOR_GAP, inRiver, type TownMap } from "../logic/townMap";
+import { banksAt } from "../logic/river";
+import { DOOR_GAP, inRiver, solidBoxes, type TownMap } from "../logic/townMap";
 import { house, landmarks, model } from "./models";
 
 const OUTLINE = new THREE.MeshBasicMaterial({
@@ -138,60 +135,82 @@ function buildShopSigns(map: TownMap, group: THREE.Group): void {
   }
 }
 
-// Trees are cones on trunks. Instancing keeps the number of draw calls small.
-// The crown is wider than the solid trunk. The player can stand below it.
-const CROWN = 2.3;
-const treeHeight = (i: number): number => 1 + (i % 5) * 0.13;
+// The player can stand below the crown.
+const CROWN = 3.9;
+const treeHeight = (i: number): number => 0.85 + (i % 5) * 0.12;
 
 function buildTrees(points: readonly Point[]): THREE.Group {
   const group = new THREE.Group();
-  const kinds: [THREE.BufferGeometry, THREE.Material, number, number][] = [
-    [new THREE.ConeGeometry(CROWN, 5, 7), new THREE.MeshToonMaterial(), 3.6, 1],
-    [new THREE.ConeGeometry(CROWN, 5, 7), OUTLINE, 3.6, 1.04],
+  const crown = new THREE.IcosahedronGeometry(CROWN);
+  crown.computeVertexNormals();
+  const light = new THREE.Float32BufferAttribute(
+    new Float32Array(crown.attributes.position!.count * 3),
+    3,
+  );
+  for (let i = 0; i < light.count; i++) {
+    const v = 0.93 + crown.attributes.position!.getY(i) * 0.16;
+    light.setXYZ(i, v * v, v, v);
+  }
+  crown.setAttribute("color", light);
+  const leaves = [
+    0x52aa74, 0xb6da61, 0x7ac459, 0x409d78, 0x94cf67, 0x78b350, 0x5aba85,
+  ];
+  const kinds: [THREE.BufferGeometry, THREE.Material, number][] = [
+    [crown, new THREE.MeshToonMaterial({ vertexColors: true }), 6.3],
     [
-      new THREE.CylinderGeometry(0.3, 0.4, 1.6, 5),
-      new THREE.MeshToonMaterial({ color: 0xb98b63 }),
-      0.8,
-      1,
+      new THREE.CylinderGeometry(0.24, 0.42, 4.2, 4, 1, true),
+      new THREE.MeshToonMaterial({ color: 0x95614a }),
+      2.1,
     ],
   ];
-  for (const [geometry, material, y, scale] of kinds) {
+  for (const [geometry, material, y] of kinds) {
     const mesh = new THREE.InstancedMesh(geometry, material, points.length);
-    mesh.userData["y"] = y;
     points.forEach((p, i) => {
       const h = treeHeight(i);
-      const matrix = new THREE.Matrix4().makeScale(scale, scale * h, scale);
+      const matrix = new THREE.Matrix4()
+        .makeRotationY(i * 2.4)
+        .scale(new THREE.Vector3(1, h, 1));
       mesh.setMatrixAt(i, matrix.setPosition(p.x, y * h, p.z));
-      if (scale === 1 && y > 1) {
-        mesh.setColorAt(
-          i,
-          new THREE.Color([0x62bd92, 0xb1da72, 0x86d782][i % 3]),
-        );
+      if (geometry === crown) {
+        const index = (i * 13 + Math.floor(i / 5)) % leaves.length;
+        mesh.setColorAt(i, new THREE.Color(leaves[index]));
       }
     });
+    mesh.computeBoundingSphere();
+    mesh.userData["matrices"] = mesh.instanceMatrix.clone();
+    mesh.userData["colors"] = mesh.instanceColor?.clone();
     group.add(mesh);
   }
   return group;
 }
 
-// Move each tree on the line below the ground. Put the other trees back.
+// Send only the trees in view to the GPU. Keep the line to the player clear.
 function hideTrees(
   trees: THREE.Object3D,
   points: readonly Point[],
   line?: Box,
+  view?: THREE.Frustum,
 ): void {
-  const hidden = points.map(
-    ({ x, z }) =>
-      line !== undefined &&
-      boxesOverlap({ x, z, hu: CROWN, hv: CROWN, a: 0 }, line),
-  );
+  const bounds = new THREE.Sphere(new THREE.Vector3(), 7.5);
+  const visible: number[] = [];
+  points.forEach(({ x, z }, i) => {
+    bounds.center.set(x, 6, z);
+    if (view && !view.intersectsSphere(bounds)) return;
+    if (line && boxesOverlap({ x, z, hu: CROWN, hv: CROWN, a: 0 }, line))
+      return;
+    visible.push(i);
+  });
   for (const mesh of trees.children as THREE.InstancedMesh[]) {
-    const y = mesh.userData["y"] as number;
-    hidden.forEach((hide, i) => {
-      // Item 13 of a matrix is the height.
-      mesh.instanceMatrix.array[i * 16 + 13] = hide ? -50 : y * treeHeight(i);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = visible.length;
+    const copy = (
+      target: THREE.BufferAttribute,
+      source: THREE.BufferAttribute,
+    ) => {
+      visible.forEach((from, to) => target.copyAt(to, source, from));
+      target.needsUpdate = true;
+    };
+    copy(mesh.instanceMatrix, mesh.userData["matrices"]);
+    if (mesh.instanceColor) copy(mesh.instanceColor, mesh.userData["colors"]);
   }
 }
 
@@ -208,6 +227,11 @@ function ringPoints(map: TownMap): Point[] {
   return points.filter((p) => !inRiver(map, p));
 }
 
+// Merge fixed ground details once. Software renderers can draw each instance separately.
+function plane(width: number, depth: number) {
+  return new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
+}
+
 // The water between the two banks.
 function buildRiver(map: TownMap): THREE.Mesh {
   const west = map.river.map((row) => new THREE.Vector2(row.west, -row.z));
@@ -215,27 +239,72 @@ function buildRiver(map: TownMap): THREE.Mesh {
   const shape = new THREE.Shape([...west, ...east.reverse()]);
   const mesh = new THREE.Mesh(
     new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2),
-    new THREE.MeshToonMaterial({ color: 0x8fd3f0 }),
+    new THREE.MeshToonMaterial({ color: 0x43addb }),
   );
-  mesh.position.y = 0.04;
+  mesh.position.y = 0.06;
+  const ripples = Array.from({ length: 350 }, (_, i) => {
+    const z = map.bounds.minZ + i * 0.67;
+    const { west, east } = banksAt(map.river, z);
+    const x = west + 1 + (east - west - 2) * ((i * 0.618) % 1);
+    return plane(0.5 + (i % 3) * 0.6, 0.14).translate(x, 0.01, z);
+  });
+  mesh.add(
+    new THREE.Mesh(
+      mergeGeometries(ripples),
+      new THREE.MeshToonMaterial({ color: 0x92e2ef }),
+    ),
+  );
   return mesh;
 }
 
-function paving(b: Box) {
-  const tiles = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(1.46, 0.96).rotateX(-Math.PI / 2),
-    new THREE.MeshToonMaterial(),
-    700,
+// Draw soft ground shadows in one call. The sun is on the southwest side.
+function shade(map: TownMap, trees: Point[]) {
+  const data = new Uint8Array(32 * 32 * 4).fill(255);
+  for (let i = 0; i < 1024; i++) {
+    const r = Math.hypot((i % 32) - 15.5, Math.floor(i / 32) - 15.5);
+    data[i * 4 + 3] = Math.min(88, Math.max(0, (15.5 - r) * 14));
+  }
+  const texture = new THREE.DataTexture(data, 32, 32);
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  const boxes = [
+    ...trees.map((p) => ({ ...p, hu: 3.7, hv: 3.7, a: 0 })),
+    ...solidBoxes({ ...map, trees: [] }),
+  ];
+  const shadows = boxes.map(({ x, z, hu, hv, a }) =>
+    plane(hu * 2.7 + 1.3, hv * 2.7 + 1.3)
+      .rotateY(-a)
+      .translate(x + hu * 0.35, 0.075, z - hv * 0.46),
   );
+  return new THREE.Mesh(
+    mergeGeometries(shadows),
+    new THREE.MeshToonMaterial({
+      map: texture,
+      color: 0x493654,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+}
+
+function paving(b: Box) {
   const colors = [0xffdbb2, 0xffe3bf, 0xffd7ae, 0xffe7cc];
-  for (let i = 0; i < tiles.count; i++) {
+  const parts = Array.from({ length: 700 }, (_, i) => {
     const x = (i % 20) - 9.5;
     const z = Math.floor(i / 20) - 17;
     const border = Math.abs(x) === 8.5 || Math.abs(z) === 16;
     const c = border ? 0xe79977 : colors[(i * 7 + Math.floor(i / 13)) % 4];
-    tiles.setColorAt(i, new THREE.Color(c));
-    tiles.setMatrixAt(i, new THREE.Matrix4().makeTranslation(1.5 * x, 0, z));
-  }
+    const tile = plane(1.46, 0.96).translate(1.5 * x, 0, z);
+    const rgb = new THREE.Color(c).toArray();
+    return tile.setAttribute(
+      "color",
+      new THREE.Float32BufferAttribute([...rgb, ...rgb, ...rgb, ...rgb], 3),
+    );
+  });
+  const tiles = new THREE.Mesh(
+    mergeGeometries(parts),
+    new THREE.MeshToonMaterial({ vertexColors: true }),
+  );
   tiles.scale.set(b.hu / 15, 1, b.hv / 17.5);
   tiles.position.set(b.x, 0.065, b.z);
   tiles.rotation.y = -b.a;
@@ -245,26 +314,21 @@ function paving(b: Box) {
 // The ground, the river and the paths have no outline.
 function buildGround(map: TownMap): THREE.Group {
   const group = new THREE.Group();
+  // Draw the ground after the buildings. Skip the pixels they cover.
+  group.renderOrder = 1;
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2),
-    new THREE.MeshToonMaterial({ color: 0xc9eebc }),
+    plane(2000, 2000),
+    new THREE.MeshToonMaterial({ color: 0x9dd67c }),
   );
-  // Draw the grass after the buildings and paths. Skip the pixels they cover.
   ground.renderOrder = 1;
   group.add(ground);
-  group.add(flat(map.park, 0xb0dfa5, 0.01));
+  group.add(flat(map.park, 0x85c87a, 0.01));
   group.add(buildRiver(map));
   group.add(flat(map.beach, 0xf7e3a8, 0.03));
-  group.add(flat(map.square, 0xe7b996, 0.03), paving(map.square));
-  const path = (a: Point, b: Point) =>
-    group.add(flat(strip(a, b, 2), 0xf6ecd8, 0.023));
-  const west = sidePoint(map.crossings[0]!.deck, "W", -1);
-  const door = (id: string) => map.landmarks.find((l) => l.id === id)!.door;
-  path(west, map.castleApproach);
-  path(west, door("thermal"));
-  path(map.square, door("tower"));
+  group.add(paving(map.square), flat(map.square, 0xe7b996, 0.03));
+  for (const path of map.paths) group.add(flat(path, 0xf6dfb6, 0.023));
   const patio = map.protectedAreas.find((a) => a.id === "thermal-park")!;
-  group.add(flat(patio.box, 0xffdfb4, 0.02));
+  group.add(flat(patio.box, 0xffdfb4, 0.019));
   for (const street of map.streets) {
     group.add(flat(street.box, 0xf6ecd8, 0.03));
   }
@@ -292,15 +356,36 @@ function building(
   parent.add(group);
 }
 
+const CLOSE = 5;
+
 // Hide each building and tree on the line from the player to the camera.
 // Without a line, show them all.
-export function hideBlockers(town: THREE.Group, line?: Box): void {
+export function hideBlockers(
+  town: THREE.Group,
+  line?: Box,
+  view?: THREE.Frustum,
+): void {
   const trees = town.getObjectByName("trees")!;
-  hideTrees(trees, trees.userData["points"] as readonly Point[], line);
+  hideTrees(trees, trees.userData["points"] as readonly Point[], line, view);
+  const close = line && besideCamera(line);
   for (const child of town.children) {
     const solids = (child.userData["solids"] ?? []) as readonly Box[];
-    child.visible = !line || !solids.some((box) => boxesOverlap(box, line));
+    const areas = child.userData["decor"] ? [line, close] : [line];
+    child.visible = !areas.some(
+      (area) => area && solids.some((box) => boxesOverlap(box, area)),
+    );
   }
+}
+
+// The line ends at the camera. Small items in this area look too large.
+function besideCamera(line: Box): Box {
+  return {
+    ...line,
+    x: line.x + line.hu * Math.cos(line.a),
+    z: line.z + line.hu * Math.sin(line.a),
+    hu: CLOSE,
+    hv: CLOSE,
+  };
 }
 
 export function buildTownScene(map: TownMap): THREE.Group {
@@ -320,18 +405,25 @@ export function buildTownScene(map: TownMap): THREE.Group {
       building([b], site.door, group, house(b, i, site.id));
     });
   buildShopSigns(map, group);
-  map.market.forEach((b, i) => {
-    const door = sidePoint(b, "S", DOOR_GAP);
-    building([b], door, group, house(b, i, "market"));
-  });
-  for (const bed of map.gardens) group.add(model(bed, "garden"));
+  const add = (box: Box, mesh: THREE.Mesh) => {
+    mesh.userData["solids"] = [box];
+    group.add(mesh);
+  };
+  map.market.forEach((b, i) => add(b, house(b, i, "market")));
+  const addDecor = (box: Box, mesh: THREE.Mesh) => {
+    mesh.userData["decor"] = true;
+    add(box, mesh);
+  };
+  for (const { box, kind } of map.furniture) addDecor(box, model(box, kind));
+  for (const bed of map.gardens)
+    addDecor({ ...bed, hu: 2, hv: 2 }, model(bed, "garden"));
   for (const pool of map.pools) group.add(model(pool, "pool"));
-  group.add(model(map.pools[1]!, "slide"));
+  add(map.pools[1]!, model(map.pools[1]!, "slide"));
   const points = [...map.trees, ...ringPoints(map)];
   const trees = buildTrees(points);
   trees.name = "trees";
   trees.userData["points"] = points;
-  group.add(trees);
+  group.add(trees, shade(map, points));
   return group;
 }
 
@@ -339,20 +431,7 @@ export function buildTownScene(map: TownMap): THREE.Group {
 function mark(box: Box, color: number): THREE.Mesh {
   const mesh = flat(box, color, 0);
   mesh.material = new THREE.MeshBasicMaterial({ color, depthTest: false });
-  mesh.renderOrder = 2;
   return mesh;
-}
-
-// A line on the ground between two points, as a thin slab.
-export function strip(from: Point, to: Point, hv: number): Box {
-  const length = Math.hypot(to.x - from.x, to.z - from.z);
-  return {
-    x: (from.x + to.x) / 2,
-    z: (from.z + to.z) / 2,
-    hu: length / 2,
-    hv,
-    a: Math.atan2(to.z - from.z, to.x - from.x),
-  };
 }
 
 // Marks for the overhead test view only. The play view never shows them.
@@ -362,6 +441,8 @@ export function buildOverheadMarks(
   routes: ReadonlyMap<string, Point[]>,
 ): THREE.Group {
   const group = new THREE.Group();
+  // Three.js sorts groups before it sorts the meshes in each group.
+  group.renderOrder = 2;
   for (const site of map.sites) {
     const color = site.type === "house" ? MARK_HOUSE : MARK_PLOT;
     group.add(mark(site.boundary, color));

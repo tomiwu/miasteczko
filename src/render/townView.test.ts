@@ -1,7 +1,13 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
-import { distance, type Point } from "../logic/geometry";
+import {
+  boxContains,
+  distance,
+  sidePoint,
+  type Box,
+  type Point,
+} from "../logic/geometry";
 import { clearLine, deckEnds } from "../logic/path";
 import { TRIGGER_RADIUS, buildShops } from "../logic/shops";
 import { createTerrain } from "../logic/terrain";
@@ -72,14 +78,17 @@ describe("town view play camera", () => {
 
   it("shows the player beside a tree", () => {
     const v = createTownView(1280, 720);
+    const crowns = v.scene.getObjectByName("trees")!
+      .children[0] as THREE.InstancedMesh;
+    expect(crowns.count).toBeGreaterThan(0);
+    expect(crowns.count).toBeLessThan(TOWN.trees.length / 2);
     const hidden = TOWN.trees.filter(
       (t) => !showsPlayer(v, { x: t.x, z: t.z + 1 }, t),
     );
     expect(hidden).toEqual([]);
-    // The overhead view puts each tree back above the ground.
+    // The overhead view shows all the trees.
     v.setOverhead(true);
-    const crowns = v.scene.getObjectByName("trees")!
-      .children[0] as THREE.InstancedMesh;
+    expect(crowns.count).toBe(crowns.instanceMatrix.count);
     const matrix = new THREE.Matrix4();
     for (let i = 0; i < crowns.count; i++) {
       crowns.getMatrixAt(i, matrix);
@@ -87,13 +96,75 @@ describe("town view play camera", () => {
     }
   });
 
+  it("does not cut a building open in front of the camera on any street", () => {
+    const v = createTownView(1280, 720);
+    const solids: { object: THREE.Object3D; boxes: Box[]; top: number }[] = [];
+    v.scene.updateMatrixWorld(true);
+    v.scene.traverse((object) => {
+      const boxes = object.userData["solids"] as Box[] | undefined;
+      if (!boxes) return;
+      const top = new THREE.Box3().setFromObject(object).max.y;
+      solids.push({ object, boxes, top });
+    });
+    expect(solids.length).toBeGreaterThan(TOWN.market.length);
+    const corners = [-1, 1].flatMap((x) => [-1, 1].map((y) => [x, y] as const));
+    const cut = new Set<string>();
+    for (const { id, box } of TOWN.streets) {
+      for (let u = -box.hu; u <= box.hu; u += 2) {
+        for (let turn = 0; turn < 8; turn += 1) {
+          v.walker.x = box.x + u * Math.cos(box.a);
+          v.walker.z = box.z + u * Math.sin(box.a);
+          v.walker.heading = Math.PI / 2 - box.a + (turn * Math.PI) / 4;
+          v.step(0);
+          v.leaveRoom();
+          // The near plane must stay out of each visible solid.
+          const inside = corners.some(([x, y]) => {
+            const p = new THREE.Vector3(x, y, -1).unproject(v.camera);
+            return solids.some(
+              ({ object, boxes, top }) =>
+                visible(object) &&
+                p.y < top &&
+                boxes.some((b) => boxContains(b, p)),
+            );
+          });
+          if (inside) cut.add(id);
+        }
+      }
+    }
+    expect([...cut]).toEqual([]);
+  });
+
+  it("hides a lamp or a flower bed close to the camera only", () => {
+    const v = createTownView(1280, 720);
+    const decor: THREE.Object3D[] = [];
+    v.scene.traverse((o) => {
+      if (["lamp", "garden", "bench", "fountain"].includes(o.name)) {
+        decor.push(o);
+      }
+    });
+    for (let turn = 0; turn < 8; turn += 1) {
+      v.walker.heading = TOWN.spawnHeading + (turn * Math.PI) / 4;
+      v.step(0);
+      const shown = decor.filter(visible);
+      const gaps = shown.map((o) => distance(o.position, v.camera.position));
+      expect(Math.min(...gaps)).toBeGreaterThan(5);
+      expect(shown.length).toBeGreaterThan(decor.length / 2);
+    }
+    v.setOverhead(true);
+    expect(decor.every(visible)).toBe(true);
+  });
+
   it("keeps the player and the tower cap in view beside the market trees", () => {
     const v = createTownView(1280, 720);
     v.camera.updateMatrixWorld();
-    expect(new THREE.Vector3(20.5, 16, 4.5).project(v.camera).y).toBeLessThan(
+    const tower = v.scene.getObjectByName("clock")!;
+    const top = new THREE.Box3().setFromObject(tower).max.y;
+    expect(tower.position.clone().setY(top).project(v.camera).y).toBeLessThan(
       1,
     );
-    expect(showsPlayer(v, { x: 31, z: 19 }, { x: 42, z: 33 })).toBe(true);
+    for (const bed of TOWN.gardens) {
+      expect(showsPlayer(v, sidePoint(bed, "S", 0.6), bed)).toBe(true);
+    }
   });
 
   it("puts the player on free ground in front of each landmark", () => {

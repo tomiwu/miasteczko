@@ -1,7 +1,9 @@
 import {
   boxContains,
+  boxesOverlap,
   sidePoint,
   sideNormal,
+  strip,
   type Box,
   type Point,
   type Side,
@@ -9,11 +11,11 @@ import {
 import { banksAt, buildRiver, type BankRow } from "./river";
 
 // One scale for the whole town. One world unit is 1 / SCALE metres.
-export const SCALE = 0.5;
+export const SCALE = 0.26;
 // The character is a circle. Its radius keeps it off walls and the river.
 export const CHARACTER_RADIUS = 0.45;
 export const DOOR_GAP = 0.8;
-const STREET_HALF = 2.5;
+const STREET_HALF = 1.6;
 // Home sites stay this far from the two ends of each bridge, in metres.
 const BRIDGE_ENTRANCE = 10;
 
@@ -83,6 +85,11 @@ export interface TownMap {
   readonly square: Box;
   readonly market: readonly Box[];
   readonly gardens: readonly Box[];
+  readonly furniture: readonly {
+    kind: "lamp" | "bench" | "fountain" | "parasol";
+    box: Box;
+  }[];
+  readonly paths: readonly Box[];
   readonly beach: Box;
   readonly park: Box;
   readonly pools: readonly Box[];
@@ -111,15 +118,16 @@ function buildLandmarks(): Landmark[] {
   return [
     // The long axis goes from west-southwest to east-northeast.
     // The main door is at the west-southwest end.
-    landmark("church", "W", metres(0, 0, 36, 14, 22)),
-    landmark("tower", "S", metres(41, -9, 6, 6, 22)),
-    landmark("townhall", "S", metres(166, -184, 28, 16, -55)),
+    landmark("church", "W", metres(0, 0, 62, 26, 28)),
+    landmark("tower", "S", metres(41, -9, 12, 12, 28)),
+    landmark("townhall", "S", metres(166, -184, 34, 20, -55)),
     landmark(
       "castle",
       "S",
-      metres(-207, -173, 40, 22, 25),
+      metres(-207, -173, 46, 34, 10),
       // The round tower is at the northeast corner.
-      metres(-191, -162, 9, 9, 25),
+      metres(-191, -162, 24, 24, 10),
+      metres(-244, -166.5, 28, 44, 10),
     ),
     landmark("thermal", "E", metres(-145, -405, 90, 26, 72)),
   ];
@@ -223,7 +231,7 @@ const SITE_SPECS: readonly SiteSpec[] = [
 // A site faces its street. The door is on the side next to the street.
 function buildSite(spec: SiteSpec, street: Street): Site {
   const size = { hu: 7 * SCALE, hv: 6 * SCALE };
-  const offset = STREET_HALF + 1 + size.hv;
+  const offset = 13 * SCALE;
   const along = spec.along * SCALE;
   const cos = Math.cos(street.box.a);
   const sin = Math.sin(street.box.a);
@@ -248,31 +256,44 @@ function buildSite(spec: SiteSpec, street: Street): Site {
   };
 }
 
-function treeRows(): Box[] {
+function buildTrees(map: TownMap, blocked: Box[]): Box[] {
+  const { minX, maxX, minZ, maxZ } = map.bounds;
   const trees: Box[] = [];
-  // Rows west of the pools, north of the castle and behind the church.
-  for (let i = 0; i < 18; i++) {
-    trees.push(metres(-190 - (i % 3) * 9, -320 - i * 10, 2, 2, 0));
-    trees.push(metres(-230 + i * 5, -130 + (i % 4) * 7, 2, 2, 0));
-    trees.push(metres(-47 + i * 6, 25 + (i % 3) * 7, 2, 2, 0));
+  const dry = (x: number, z: number) => {
+    const { west, east } = banksAt(map.river, z);
+    return x >= minX && x <= maxX && (x <= west - 2 || x >= east + 2);
+  };
+  const plant = (x: number, z: number) => {
+    if (!dry(x, z)) return;
+    const tree = { x, z, hu: 0.38, hv: 0.38, a: 0 };
+    if (blocked.some((b) => boxContains(b, tree, 3.4))) return;
+    if (!trees.some((t) => boxContains(t, tree, 3.8))) trees.push(tree);
+  };
+  for (let z = minZ; z < maxZ; z += 4.6) {
+    const { west, east } = banksAt(map.river, z);
+    plant(west - 3.5, z);
+    plant(east + 3.5, z);
+  }
+  // Use fixed offsets to give each grove an irregular edge.
+  for (let z = minZ + 2; z < maxZ - 1; z += 7) {
+    for (let x = minX + 2; x < maxX - 1; x += 7) {
+      plant(x + 1.9 * Math.sin(x * 7 + z), z + 1.9 * Math.cos(x + z * 13));
+    }
   }
   return trees;
 }
 
-function buildTrees(park: Box, blocked: readonly Box[]): Box[] {
-  const trees = treeRows();
-  for (let east = -325; east < -240; east += 16) {
-    for (let north = -320; north < 170; north += 16) {
-      // A fixed jitter keeps the trees the same in each visit.
-      const shift = ((east * 7 + north * 13) % 9) - 4;
-      const tree = metres(east + shift, north - shift, 2, 2, 0);
-      const free = blocked.every((box) => !boxContains(box, tree, 15));
-      if (free && boxContains(park, tree)) {
-        trees.push(tree);
-      }
+function streetHouses(road: Box, blocked: Box[], houses: Box[]) {
+  for (let u = 2.6 - road.hu; u < road.hu - 2; u += 5.3) {
+    for (const side of [-1, 1]) {
+      const a = road.a;
+      const x = road.x + u * Math.cos(a) + side * 4.5 * Math.sin(a);
+      const z = road.z + u * Math.sin(a) - side * 4.5 * Math.cos(a);
+      const b = { x, z, hu: 2.42, hv: 2.1, a: side === 1 ? a : a + Math.PI };
+      const free = (other: Box) => !boxesOverlap(b, other, 0.36);
+      if ([...blocked, ...houses].every(free)) houses.push(b);
     }
   }
-  return trees;
 }
 
 // Use the axes of the square. The front of each house faces the square.
@@ -291,19 +312,27 @@ function aroundSquare(square: Box) {
     hv,
   });
   const market = [
-    ...[-5, 3, 11].map((v) => place(-20, v, -1, 3.5, 3)),
-    ...[-10, -2, 6].map((v) => place(20, v, 1, 3.5, 3)),
-    ...[-6, 2].map((u) => place(u, -22, 0, 3.5, 3)),
-    ...[3, 11].map((u) => place(u, 22, 2, 3.5, 3)),
+    ...[-1, 4.3].map((v) => place(-11.65, v, -1, 2.42, 2.1)),
+    ...[-6, -0.7, 3.9].map((v) => place(11, v, 1, 2.1, 2.1)),
+    ...[-3.5, 1.6].map((u) => place(u, -12, 0, 2.32, 2.1)),
+    ...[0, 5.3].map((u) => place(u, 12, 2, 2.42, 2.1)),
   ];
-  const gardens = [
-    place(-11, -3, 0, 2, 2),
-    place(-4, -13, 0, 2, 2),
-    place(-11, 10, 0, 2, 2),
-    place(11, 11, 0, 2, 2),
-    place(11, -5, 0, 2, 2),
+  const gardens = [-5.5, 5.5].flatMap((u) =>
+    [-2.4, 5].map((v) => place(u, v, 0, 1.24, 1.24)),
+  );
+  const furniture: TownMap["furniture"] = [
+    { kind: "fountain", box: place(1, -4, 0, 1.85, 1.85) },
+    ...[-1, 0, 1].map((i) => ({
+      kind: "parasol" as const,
+      box: metres(-60 + i * 16, -332 - i * 27, 2, 2, 0),
+    })),
+    ...[-1, 1].flatMap((s) => [
+      { kind: "bench" as const, box: place(6 * s, 1, s, 1.3, 0.43) },
+      { kind: "lamp" as const, box: place(3.5 * s, -7, 0, 0.23, 0.23) },
+      { kind: "lamp" as const, box: place(3 * s, 6, 0, 0.23, 0.23) },
+    ]),
   ];
-  return { market, gardens };
+  return { market, gardens, furniture };
 }
 
 function buildMap(): TownMap {
@@ -313,8 +342,8 @@ function buildMap(): TownMap {
     buildSite(spec, streets.find((s) => s.id === spec.street) as Street),
   );
   const crossings: Crossing[] = [
-    { id: "pedestrian", deck: metres(-44, -225, 92, 6, 37.5) },
-    { id: "road", deck: metres(89, -644, 258, 10, 16.9) },
+    { id: "pedestrian", deck: metres(-44, -225, 92, 10, 37.5) },
+    { id: "road", deck: metres(89, -644, 258, 17, 16.9) },
   ];
   const castle = landmarks.find((l) => l.id === "castle") as Landmark;
   const approachSide = sideNormal(castle.parts[0] as Box, "S");
@@ -327,19 +356,19 @@ function buildMap(): TownMap {
   };
   const square = metres(90, -40, 60, 70, 25.5);
   // Include the castle grounds. Keep the northeast corner west of the river.
-  const park = metres(-250, -185, 160, 270, 0);
-  const beach = metres(-49, -332, 60, 10, -61);
+  const park = metres(-247, -201, 166, 238, 0);
+  const beach = metres(-49, -332, 112, 48, -61);
   const pools = [
-    metres(-84, -405, 24, 14, 0),
-    metres(-84, -430, 12, 8, 0),
-    metres(-66, -415, 10, 10, 0),
+    metres(-82, -406, 56, 34, 0),
+    metres(-68, -454, 44, 40, 0),
+    metres(-36, -412, 28, 28, 0),
   ];
   const protectedAreas = [
     { id: "square", box: square },
     { id: "church-grounds", box: metres(0, 0, 60, 44, 22) },
     { id: "beach", box: beach },
     { id: "park", box: park },
-    { id: "thermal-park", box: metres(-98, -414, 90, 70, 0) },
+    { id: "thermal-park", box: metres(-98, -414, 160, 132, 0) },
     ...landmarks.flatMap((l) => l.parts.map((box) => ({ id: l.id, box }))),
     { id: "castle-approach", box: castleApproach },
     ...crossings.map(({ id, deck }) => ({
@@ -349,8 +378,19 @@ function buildMap(): TownMap {
     ...streets.map((s) => ({ id: s.id, box: s.box })),
   ];
   const church = world(0, 0);
-  return {
-    bounds: { minX: -170, maxX: 185, minZ: -90, maxZ: 350 },
+  const west = sidePoint(crossings[0]!.deck, "W", -1);
+  const south = world(-145, -495);
+  const paths = [
+    strip(west, castleApproach, 1.6),
+    strip(west, landmarks.find((l) => l.id === "thermal")!.door, 1.6),
+    strip(square, landmarks.find((l) => l.id === "tower")!.door, 1.4),
+    strip(world(83, -85), sidePoint(crossings[0]!.deck, "E", -1), 1.6),
+    strip(world(-32, -40), world(70, -175), 1.4),
+    strip(south, sidePoint(crossings[1]!.deck, "W", 0), 1.8),
+    strip(south, world(-9, -495), 1.8),
+  ];
+  const map: TownMap = {
+    bounds: { minX: -89, maxX: 97, minZ: -46, maxZ: 182 },
     river: buildRiver(SCALE),
     crossings,
     landmarks,
@@ -362,14 +402,26 @@ function buildMap(): TownMap {
     park,
     pools,
     castleApproach,
-    trees: buildTrees(park, [
-      ...landmarks.flatMap((l) => l.parts),
-      castleApproach,
-    ]),
+    trees: [],
+    paths,
     protectedAreas,
     spawn: { x: square.x, z: square.z },
     spawnHeading: Math.atan2(church.x - square.x, church.z - square.z),
   };
+  const blocked = [
+    ...protectedAreas
+      .filter((area) => area.id !== "park")
+      .map((area) => area.box),
+    ...sites.map((s) => s.boundary),
+    ...paths,
+    ...landmarks.map(({ parts, door }) => {
+      const line = strip(parts[0]!, door, 1);
+      return { ...line, hu: line.hu + 10 };
+    }),
+  ];
+  const market = [...map.market];
+  for (const street of streets) streetHouses(street.box, blocked, market);
+  return { ...map, market, trees: buildTrees(map, [...blocked, ...market]) };
 }
 
 export const TOWN: TownMap = buildMap();
@@ -381,6 +433,7 @@ export function solidBoxes(map: TownMap): Box[] {
     ...map.pools,
     ...map.market,
     ...map.gardens,
+    ...map.furniture.map((item) => item.box),
     ...map.trees,
     ...map.sites.filter((s) => s.type === "house").map((s) => s.boundary),
   ];

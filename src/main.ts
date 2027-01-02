@@ -27,7 +27,9 @@ if (root && viewport) {
     antialias: true,
     preserveDrawingBuffer: true,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const fullRatio = Math.min(window.devicePixelRatio, 2);
+  let ratio = fullRatio;
+  renderer.setPixelRatio(fullRatio);
   renderer.setSize(...sizeOf());
   viewport.appendChild(renderer.domElement);
   // A saved character comes back. The town always starts on the square.
@@ -169,6 +171,32 @@ if (root && viewport) {
     renderer.setSize(...sizeOf());
   });
 
+  // Measure 16 frames at a time. Keep the controls at full resolution.
+  let walkRatio = fullRatio;
+  let frames = 0;
+  let elapsed = 0;
+  const sample = (delta: number): void => {
+    elapsed += delta;
+    frames++;
+    if (frames < 16) return;
+    if (elapsed > frames / 30) walkRatio = Math.max(0.5, walkRatio * 0.75);
+    elapsed = 0;
+    frames = 0;
+  };
+  const setResolution = (next: number): void => {
+    if (ratio === next) return;
+    ratio = next;
+    renderer.setPixelRatio(ratio);
+  };
+  const before = new THREE.Vector3();
+  const stepTown = (view: TownView, delta: number): void => {
+    before.copy(view.camera.position);
+    view.step(delta);
+    const moving = !before.equals(view.camera.position);
+    if (moving) sample(delta);
+    setResolution(moving ? walkRatio : fullRatio);
+  };
+
   // One animation loop drives the whole game.
   let lastTime = 0;
   let frameCount = 0;
@@ -182,7 +210,7 @@ if (root && viewport) {
     const active = inTown();
     setSceneLabel();
     if (active) {
-      active.step(delta);
+      stepTown(active, delta);
       renderer.render(active.scene, active.camera);
       viewport.dataset["pos"] =
         `${active.walker.x.toFixed(1)},${active.walker.z.toFixed(1)}`;
@@ -192,6 +220,7 @@ if (root && viewport) {
         ? `${active.target.position.x.toFixed(1)},${active.target.position.z.toFixed(1)}`
         : "";
     } else {
+      setResolution(fullRatio);
       preview.step(delta);
       renderer.render(preview.scene, preview.camera);
     }

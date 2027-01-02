@@ -54,6 +54,14 @@ describe("town scene", () => {
     expect(triangles).toBeLessThan(60000);
   });
 
+  it("uses instances only for trees that can go out of view", () => {
+    const instances = meshes(scene).filter(
+      (m) => m instanceof THREE.InstancedMesh,
+    );
+    expect(instances).toHaveLength(2);
+    for (const m of instances) expect(m.parent?.name).toBe("trees");
+  });
+
   it("keeps every building above the ground and the scene in bounds", () => {
     // The larger outline shells go below the ground. Skip them.
     const lit = meshes(scene).filter(
@@ -96,7 +104,10 @@ describe("town scene", () => {
         0,
         1,
       );
-      expect(ray.intersectObject(scene)[0]?.object.name).toBe("door");
+      for (const height of [1, 2.1]) {
+        ray.ray.origin.y = height;
+        expect(ray.intersectObject(scene)[0]?.object.name).toBe("door");
+      }
     }
   });
 
@@ -178,6 +189,25 @@ describe("town scene", () => {
     const colors = colorsOf(scene);
     expect(colors).not.toContain(MARK_HOUSE);
     expect(colors).not.toContain(MARK_PLOT);
+  });
+
+  it("draws the overhead marks after all town groups", () => {
+    const marks = buildOverheadMarks(TOWN, new Map());
+    scene.traverse((node) => {
+      if (node instanceof THREE.Group)
+        expect(node.renderOrder).toBeLessThan(marks.renderOrder);
+    });
+  });
+
+  it("puts a fountain, lamps and benches on the square", () => {
+    for (const name of ["fountain", "lamp", "bench"]) {
+      const item = scene.getObjectByName(name);
+      expect(item, name).toBeDefined();
+      expect(boxContains(TOWN.square, item!.position)).toBe(true);
+      expect(solidBoxes(TOWN).some((b) => boxContains(b, item!.position))).toBe(
+        true,
+      );
+    }
   });
 });
 
