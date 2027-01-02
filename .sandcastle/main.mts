@@ -501,6 +501,12 @@ async function main(): Promise<void> {
         const gate = evaluateMergeGate(jobs, headSha, REQUIRED_CI_JOBS);
         if (gate.ok) {
           if (AUTO_MERGE) {
+            // The agent can open a draft PR. A draft cannot merge.
+            try {
+              gh(["pr", "ready", String(prNumber), "-R", REPO]);
+            } catch {
+              // Already ready for review.
+            }
             gh([
               "pr",
               "merge",
