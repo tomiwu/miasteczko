@@ -1,9 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { createTerrain } from "../src/logic/terrain";
 import { TOWN } from "../src/logic/townMap";
-import { heading, openTown, position, target } from "./helpers";
+import { frames, heading, openTown, position, target } from "./helpers";
 
 const terrain = createTerrain(TOWN);
+
+// Waits before each animation frame to copy a slow CI runner. Zero means no wait.
+async function slowFrames(page: Page, delay: number): Promise<void> {
+  await page.addInitScript((wait) => {
+    const next = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      next(() => {
+        if (wait === 0) {
+          return callback(performance.now());
+        }
+        return window.setTimeout(() => callback(performance.now()), wait);
+      }) as number;
+  }, delay);
+}
 
 // Movement depends on rendered frames. Wait for a state, not for a fixed time.
 test.describe.configure({ timeout: 60_000 });
@@ -20,7 +34,7 @@ test("turns with the arrow keys and stops the turn on release", async ({
   try {
     await expect
       .poll(async () => (await heading(page)) - startHeading, {
-        timeout: 10_000,
+        timeout: 40_000,
       })
       .toBeGreaterThan(0.5);
   } finally {
@@ -38,57 +52,67 @@ test("turns with the arrow keys and stops the turn on release", async ({
   expect(problems).toEqual([]);
 });
 
-test("stops at a solid object and on key release", async ({
-  page,
-}, testInfo) => {
-  const problems = await openTown(page);
-  const start = await position(page);
-  await page.keyboard.down("ArrowUp");
-  try {
-    // The first frames can pass before the key press has an effect.
-    await expect
-      .poll(async () => {
-        const now = await position(page);
-        return Math.hypot(now[0] - start[0], now[1] - start[1]);
-      })
-      .toBeGreaterThan(2);
-    let before = await position(page);
-    await expect
-      .poll(
-        async () => {
-          await page.waitForTimeout(400);
+// A slow runner draws few frames. The test runs with a 300 ms wait before each frame too.
+for (const delay of [0, 300]) {
+  test(`stops at a solid object and on key release with ${delay} ms frame delay`, async ({
+    page,
+  }, testInfo) => {
+    await slowFrames(page, delay);
+    const problems = await openTown(page);
+    const start = await position(page);
+    await page.keyboard.down("ArrowUp");
+    try {
+      // The first frames can pass before the key press has an effect.
+      await expect
+        .poll(async () => {
           const now = await position(page);
-          const still = now[0] === before[0] && now[1] === before[1];
-          before = now;
-          return still;
-        },
-        { timeout: 40_000 },
-      )
-      .toBe(true);
-    // The key is still down. The object holds the character.
-    const blocked = await position(page);
-    expect(
-      Math.hypot(blocked[0] - start[0], blocked[1] - start[1]),
-    ).toBeGreaterThan(10);
-    // The position has one decimal. The solid object is a short way ahead.
-    const way = await heading(page);
-    expect(
-      terrain.canStand({
-        x: blocked[0] + Math.sin(way),
-        z: blocked[1] + Math.cos(way),
-      }),
-    ).toBe(false);
-    await testInfo.attach("rear-view-at-obstacle", {
-      body: await page.screenshot({
-        path: testInfo.outputPath("rear-obstacle.png"),
-      }),
-      contentType: "image/png",
-    });
-  } finally {
-    await page.keyboard.up("ArrowUp");
-  }
-  expect(problems).toEqual([]);
-});
+          return Math.hypot(now[0] - start[0], now[1] - start[1]);
+        })
+        .toBeGreaterThan(2);
+      // Count frames, not time. The character is blocked when the position
+      // stays the same for 30 frames in a row, however slow each frame is.
+      let before = await position(page);
+      let since = await frames(page);
+      await expect
+        .poll(
+          async () => {
+            // Read the frame first. The position is then not older than the frame.
+            const frame = await frames(page);
+            const now = await position(page);
+            if (now[0] !== before[0] || now[1] !== before[1]) {
+              before = now;
+              since = frame;
+            }
+            return frame - since >= 30;
+          },
+          { timeout: 50_000 },
+        )
+        .toBe(true);
+      // The key is still down. The object holds the character.
+      const blocked = await position(page);
+      expect(
+        Math.hypot(blocked[0] - start[0], blocked[1] - start[1]),
+      ).toBeGreaterThan(10);
+      // The position has one decimal. The solid object is a short way ahead.
+      const way = await heading(page);
+      expect(
+        terrain.canStand({
+          x: blocked[0] + Math.sin(way),
+          z: blocked[1] + Math.cos(way),
+        }),
+      ).toBe(false);
+      await testInfo.attach("rear-view-at-obstacle", {
+        body: await page.screenshot({
+          path: testInfo.outputPath("rear-obstacle.png"),
+        }),
+        contentType: "image/png",
+      });
+    } finally {
+      await page.keyboard.up("ArrowUp");
+    }
+    expect(problems).toEqual([]);
+  });
+}
 
 test("walks with a click: target, arrival, cancel and controls", async ({
   page,

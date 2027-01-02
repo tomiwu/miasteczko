@@ -15,6 +15,9 @@ export async function openTown(page: Page): Promise<string[]> {
   await page.locator("#confirm-button").click();
   await page.locator("#town-button").click();
   await expect(page.locator("#town-screen")).toBeVisible();
+  // The game writes the position at the first town frame. A slow frame can come
+  // after the screen is visible. Without a position, a test reads (0, 0).
+  await expect(page.locator("#viewport")).toHaveAttribute("data-pos", /\d/);
   return problems;
 }
 
@@ -42,4 +45,9 @@ export function target(page: Page): Promise<[number, number] | null> {
 
 export async function heading(page: Page): Promise<number> {
   return Number(await page.locator("#viewport").getAttribute("data-heading"));
+}
+
+// The number of frames that the game has drawn. It does not depend on CI speed.
+export async function frames(page: Page): Promise<number> {
+  return Number(await page.locator("#viewport").getAttribute("data-frame"));
 }
