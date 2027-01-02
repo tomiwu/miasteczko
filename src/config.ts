@@ -5,3 +5,7 @@ export const START_COINS = 30;
 
 // A hair style that the player does not own costs this many coins, once.
 export const HAIR_STYLE_PRICE = 2;
+
+// A shop outfit that the player does not own costs this many coins.
+// The four start outfits are free.
+export const OUTFIT_PRICE = 4;

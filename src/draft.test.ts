@@ -128,3 +128,43 @@ describe("restyle", () => {
     expect(draft.look()).toEqual(DEFAULT_LOOK);
   });
 });
+
+describe("wear", () => {
+  const saved = {
+    look: DEFAULT_LOOK,
+    outfits: ["sweater", "sports", "dress", "overalls", "plaid"],
+    hairStyles: ["ponytail"],
+    coins: 4,
+  };
+
+  it("puts on an owned outfit for free and keeps the rest", () => {
+    const draft = createDraft(saved);
+    const next = draft.wear("plaid");
+    expect(next?.look.outfit).toBe("plaid");
+    expect(next?.coins).toBe(4);
+    expect(draft.confirmed()).toBe(next);
+    expect(draft.look()).toEqual(next?.look);
+    expect(draft.wear("sports")?.look.outfit).toBe("sports");
+  });
+
+  it("keeps the character when the outfit is not owned", () => {
+    const draft = createDraft(saved);
+    expect(draft.wear("hoodie")).toBeUndefined();
+    expect(draft.confirmed()).toBe(saved);
+    expect(draft.look()).toEqual(saved.look);
+  });
+
+  it("does nothing before the first confirmation", () => {
+    const draft = createDraft();
+    expect(draft.wear("sweater")).toBeUndefined();
+    expect(draft.look()).toEqual(DEFAULT_LOOK);
+  });
+
+  it("does not let the creator choose an outfit that the shop sells", () => {
+    const draft = createDraft();
+    expect(draft.choose("outfit", "hoodie")).toBe(false);
+    expect(draft.look().outfit).toBe("sweater");
+    expect(draft.choose("outfit", "dress")).toBe(true);
+    expect(draft.confirm().outfits).not.toContain("hoodie");
+  });
+});

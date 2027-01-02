@@ -266,3 +266,63 @@ it("previews hair in the mirror, saves changes and drops the rest", async () => 
   expect(document.getElementById("coin-count")?.textContent).toBe("28");
   vi.restoreAllMocks();
 });
+
+it("previews outfits in the fitting room, saves an owned one and drops the rest", async () => {
+  // A saved character owns the hoodie. The dress is on.
+  localStorage.setItem(
+    SAVE_KEY,
+    serializeSave({
+      look: { ...DEFAULT_LOOK, outfit: "dress" },
+      outfits: ["sweater", "sports", "dress", "overalls", "hoodie"],
+      hairStyles: ["ponytail"],
+      coins: 30,
+    }),
+  );
+  vi.resetModules();
+  document.body.innerHTML = '<div id="viewport"></div><main id="app"></main>';
+  const viewport = document.getElementById("viewport")!;
+  const frames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+  const frame = (time: number) => frames.mock.lastCall![0](time);
+  const click = (id: string) => document.getElementById(id)!.click();
+  const saved = () => JSON.parse(localStorage.getItem(SAVE_KEY) ?? "{}");
+  const townOutfit = () =>
+    made!.character.getObjectByName("outfit")?.userData["style"];
+  await import("./main");
+  click("start-button");
+  frame(100);
+  const shop = buildShops(TOWN)[1]!;
+  const openShop = (time: number) => {
+    Object.assign(made!.walker, { x: shop.exit.x, z: shop.exit.z });
+    frame(time);
+  };
+  openShop(200);
+  expect(document.getElementById("wardrobe")?.hidden).toBe(false);
+  expect(viewport.getAttribute("aria-label")).toBe(STRINGS.wardrobeSceneLabel);
+  expect(viewport.dataset["outfit"]).toBe("dress");
+  const before = localStorage.getItem(SAVE_KEY);
+
+  // A preview, a cancel and an exit change nothing. The balance stays.
+  click("wardrobe-outfit-plaid");
+  expect(viewport.dataset["outfit"]).toBe("plaid");
+  click("wardrobe-cancel");
+  expect(viewport.dataset["outfit"]).toBe("dress");
+  click("wardrobe-outfit-raincoat");
+  click("room-exit");
+  frame(300);
+  expect(viewport.dataset["outfit"]).toBe("dress");
+  expect(townOutfit()).toBe("dress");
+  expect(localStorage.getItem(SAVE_KEY)).toBe(before);
+
+  // An owned outfit is free. The town and the save keep it.
+  openShop(400);
+  click("wardrobe-outfit-hoodie");
+  click("wardrobe-confirm");
+  expect(saved().look.outfit).toBe("hoodie");
+  expect(saved().coins).toBe(30);
+  click("room-exit");
+  frame(500);
+  expect(townOutfit()).toBe("hoodie");
+  expect(viewport.dataset["outfit"]).toBe("hoodie");
+  expect(document.getElementById("coin-count")?.textContent).toBe("30");
+  vi.restoreAllMocks();
+});

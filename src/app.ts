@@ -5,22 +5,27 @@ import {
   NAMES,
   OUTFITS,
   SKIN_TONES,
+  optionsOf,
   pick,
   type Category,
-  type NonEmpty,
   type Look,
-  type Option,
 } from "./choices";
 import type { ShopId } from "./logic/shops";
 import type { Warning } from "./save/store";
 import { STRINGS } from "./strings";
+import { buildChoiceGroup, type GroupSpec } from "./ui/choiceGroup";
 import { element, iconButton } from "./ui/dom";
 import { buildHud } from "./ui/hud";
+import {
+  buildWardrobe,
+  type Wardrobe,
+  type WardrobeActions,
+} from "./ui/wardrobe";
 
 export type ScreenName =
   "title" | "creator" | "outfit" | "confirmed" | "town" | "room";
 
-export interface AppActions {
+export interface AppActions extends WardrobeActions {
   turnBy(steps: number): void;
   // Returns the current draft look.
   look(): Look;
@@ -83,14 +88,6 @@ function buildTitleScreen(onStart: () => void): HTMLElement {
   return screen;
 }
 
-interface GroupSpec {
-  category: Category;
-  label: string;
-  icon: string;
-  options: NonEmpty<Option>;
-  showText: boolean;
-}
-
 const FACE_GROUPS: readonly GroupSpec[] = [
   {
     category: "name",
@@ -140,81 +137,6 @@ const HAIR_COLOR_GROUP: GroupSpec = {
 };
 
 const HAIR_GROUPS: readonly GroupSpec[] = [HAIR_STYLE_GROUP, HAIR_COLOR_GROUP];
-
-function cssColor(color: number): string {
-  return `#${color.toString(16).padStart(6, "0")}`;
-}
-
-// One choice button. The check mark shows the choice without color.
-function choiceButton(
-  spec: GroupSpec,
-  option: Option,
-  onClick: () => void,
-  idPrefix: string,
-): HTMLButtonElement {
-  const button = element(
-    "button",
-    `choice choice-${spec.category}`,
-    `${idPrefix}-${spec.category}-${option.id}`,
-  );
-  button.type = "button";
-  button.dataset["option"] = option.id;
-  button.setAttribute("aria-label", option.label);
-  const face = element("span", "choice-face");
-  face.setAttribute("aria-hidden", "true");
-  face.textContent = option.icon;
-  if (option.color !== undefined) {
-    face.style.background = cssColor(option.color);
-  }
-  button.append(face);
-  if (spec.showText) {
-    const text = element("span", "label");
-    text.textContent = option.label;
-    button.append(text);
-  }
-  const mark = element("span", "mark");
-  mark.textContent = STRINGS.chosenIcon;
-  mark.setAttribute("aria-hidden", "true");
-  button.append(mark);
-  button.addEventListener("click", onClick);
-  return button;
-}
-
-function markChosen(button: HTMLButtonElement, chosen: boolean): void {
-  button.setAttribute("aria-pressed", String(chosen));
-  button.classList.toggle("chosen", chosen);
-  (button.querySelector(".mark") as HTMLElement).hidden = !chosen;
-}
-
-// Builds one group of choices. refresh() marks the chosen option.
-// The ID prefix keeps the IDs of two screens apart.
-function buildChoiceGroup(
-  spec: GroupSpec,
-  onChoose: (id: string) => void,
-  idPrefix = "choice",
-): { node: HTMLElement; refresh: (id: string) => void } {
-  const node = element("div", `choice-group group-${spec.category}`);
-  node.setAttribute("role", "group");
-  node.setAttribute("aria-label", spec.label);
-  const icon = element("span", "group-icon");
-  icon.textContent = spec.icon;
-  icon.setAttribute("aria-hidden", "true");
-  const row = element("div", "choice-row");
-  const buttons = spec.options.map((option) =>
-    choiceButton(spec, option, () => onChoose(option.id), idPrefix),
-  );
-  row.append(...buttons);
-  node.append(icon, row);
-  return {
-    node,
-    refresh(id: string): void {
-      const chosen = pick(spec.options, id).id;
-      for (const button of buttons) {
-        markChosen(button, button.dataset["option"] === chosen);
-      }
-    },
-  };
-}
 
 // Builds one choice panel. The returned function shows a look.
 function buildChoicePanel(
@@ -348,6 +270,7 @@ function buildMirror(actions: AppActions, onBought: () => void): Mirror {
 function buildRoomScreen(
   onExit: () => void,
   mirror: Mirror,
+  wardrobe: Wardrobe,
 ): {
   screen: HTMLElement;
   show: (shop: ShopId) => void;
@@ -365,16 +288,15 @@ function buildRoomScreen(
     STRINGS.exit,
   );
   exit.classList.add("control-back");
-  screen.append(icon, name, kind, mirror.node, exit);
+  screen.append(icon, name, kind, mirror.node, wardrobe.node, exit);
   return {
     screen,
     show(shop: ShopId): void {
       const text = STRINGS.shops[shop];
       screen.dataset["shop"] = shop;
       mirror.node.hidden = shop !== "salon";
-      if (shop === "salon") {
-        mirror.reset();
-      }
+      wardrobe.node.hidden = shop !== "clothes";
+      (shop === "salon" ? mirror : wardrobe).reset();
       icon.textContent = text.icon;
       name.textContent = text.name;
       kind.textContent = text.kind;
@@ -484,7 +406,7 @@ function buildOutfitScreens(actions: AppActions, show: AppHandle["show"]) {
   const fill = (look: Look): void => {
     name.textContent = `${STRINGS.chosenIcon} ${pick(NAMES, look.name).label}`;
     const labels = [...FACE_GROUPS, ...HAIR_GROUPS, OUTFIT_GROUP].map(
-      ({ options, category }) => pick(options, look[category]).label,
+      ({ category }) => pick(optionsOf(category), look[category]).label,
     );
     confirmed.setAttribute("aria-label", labels.join(", "));
   };
@@ -536,13 +458,19 @@ export function mountApp(root: HTMLElement, actions: AppActions): AppHandle {
   );
   const town = buildTownScreen(() => show("confirmed"));
   const mirror = buildMirror(actions, () => hud.showCoins(actions.coins()));
-  const room = buildRoomScreen(() => {
-    // The exit drops an unfinished preview. It does not change the balance.
-    mirror.reset();
-    // The exit puts the character outside the door. It does not restart the town.
-    showOnly("town");
-    actions.leaveRoom();
-  }, mirror);
+  const wardrobe = buildWardrobe(actions);
+  const room = buildRoomScreen(
+    () => {
+      // The exit drops an unfinished preview. It does not change the balance.
+      mirror.reset();
+      wardrobe.reset();
+      // The exit puts the character outside the door. It does not restart the town.
+      showOnly("town");
+      actions.leaveRoom();
+    },
+    mirror,
+    wardrobe,
+  );
   const hud = buildHud(
     () => {
       actions.resetSave();

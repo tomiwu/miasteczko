@@ -376,19 +376,19 @@ body,
   padding: 0 24px;
 }
 
-/* The salon mirror shows the 3D character. The room background is clear. */
-.screen-room[data-shop="salon"] {
+/* The mirror and the fitting room show the 3D character. The room is clear. */
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) {
   justify-content: flex-start;
   background: transparent;
 }
 
-.screen-room[data-shop="salon"] #room-exit .label,
-.screen-room[data-shop="salon"] .room-icon,
-.screen-room[data-shop="salon"] .room-kind {
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) #room-exit .label,
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) .room-icon,
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) .room-kind {
   display: none;
 }
 
-.screen-room[data-shop="salon"] .room-name {
+.screen-room:is([data-shop="salon"], [data-shop="clothes"]) .room-name {
   margin-top: 24px;
   padding: 8px 32px;
   border-radius: 24px;
@@ -418,6 +418,23 @@ body,
 
 .mirror .group-hairStyle .choice-row {
   gap: 28px 12px;
+}
+
+/* The fitting room has eight outfits in two columns. */
+.wardrobe .group-outfit {
+  padding: 24px 28px;
+}
+
+.wardrobe .group-outfit .choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 32px 16px;
+}
+
+.wardrobe .choice-outfit {
+  justify-content: center;
+  min-height: 72px;
+  padding: 0 16px;
 }
 
 .price {

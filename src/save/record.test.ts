@@ -39,6 +39,15 @@ describe("serializeSave and parseSave", () => {
     expect(read).toEqual(character);
   });
 
+  it("keeps an extra outfit that the player owns and wears", () => {
+    const owner: Character = {
+      ...character,
+      look: { ...character.look, outfit: "raincoat" },
+      outfits: [...OUTFITS, "raincoat"],
+    };
+    expect(parseSave(serializeSave(owner))).toEqual(owner);
+  });
+
   it("accepts the largest balance and zero", () => {
     expect(parse({ ...record(), coins: 0 })?.coins).toBe(0);
     expect(parse({ ...record(), coins: 1_000_000 })?.coins).toBe(1_000_000);

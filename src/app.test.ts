@@ -3,6 +3,7 @@ import { mountApp, type AppActions } from "./app";
 import { DEFAULT_LOOK } from "./choices";
 import { createDraft, type Character } from "./draft";
 import { hairPrice } from "./logic/salon";
+import { outfitPrice } from "./logic/wardrobe";
 import type { Warning } from "./save/store";
 import { STRINGS } from "./strings";
 
@@ -16,6 +17,9 @@ function makeActions(
   const draft = createDraft(restored);
   return {
     hairPrice: (style) => hairPrice(draft.confirmed(), style),
+    outfitPrice: (outfit) => outfitPrice(draft.confirmed(), outfit),
+    previewOutfit: () => undefined,
+    wearOutfit: (outfit) => draft.wear(outfit)?.look,
     previewHair: () => undefined,
     confirmHair: (style, color) => draft.restyle(style, color)?.look,
     turnBy,
@@ -560,7 +564,9 @@ describe("salon mirror", () => {
     expect(option("mirror-hairColor-blue").getAttribute("aria-pressed")).toBe(
       "true",
     );
-    const badges = [...document.querySelectorAll<HTMLElement>(".price")];
+    const badges = [
+      ...document.querySelectorAll<HTMLElement>("#mirror .price"),
+    ];
     expect(badges).toHaveLength(6);
     const shown = badges.filter((badge) => !badge.hidden);
     expect(shown.map((badge) => badge.textContent)).toEqual(
@@ -697,5 +703,145 @@ describe("salon mirror", () => {
     app.openRoom("clothes");
     expect(option("mirror").hidden).toBe(true);
     expect(previews).toHaveLength(before);
+  });
+});
+
+describe("fitting room", () => {
+  // The player owns one extra outfit. The other three are for sale.
+  const saved: Character = {
+    look: { ...DEFAULT_LOOK, outfit: "dress" },
+    outfits: ["sweater", "sports", "dress", "overalls", "hoodie"],
+    hairStyles: ["ponytail"],
+    coins: 17,
+  };
+  const option = (id: string) => document.getElementById(id) as HTMLElement;
+  const disabled = (id: string) =>
+    (document.getElementById(id) as HTMLButtonElement).disabled;
+  const price = (id: string) =>
+    option(`wardrobe-outfit-${id}`).querySelector(".price")?.textContent;
+  let previews: string[];
+  let wearOutfit: ReturnType<typeof vi.fn>;
+
+  function openShop(): ReturnType<typeof mountApp> {
+    document.body.innerHTML = '<main id="app"></main>';
+    const actions = makeActions(vi.fn(), undefined, undefined, saved);
+    previews = [];
+    actions.previewOutfit = (look) => {
+      previews.push(look.outfit);
+    };
+    wearOutfit = vi.spyOn(actions, "wearOutfit");
+    const app = mountApp(
+      document.getElementById("app") as HTMLElement,
+      actions,
+    );
+    app.show("town");
+    app.openRoom("clothes");
+    return app;
+  }
+
+  it("shows eight outfits with an ownership mark or a price of 4 coins", () => {
+    openShop();
+    expect(previews).toEqual(["dress"]);
+    expect(option("wardrobe").hidden).toBe(false);
+    expect(option("mirror").hidden).toBe(true);
+    const buttons = document.querySelectorAll("#wardrobe .choice");
+    expect(buttons).toHaveLength(8);
+    const marks = [...document.querySelectorAll("#wardrobe .price")].map(
+      (badge) => badge.textContent,
+    );
+    const owned = STRINGS.wardrobe.ownedIcon;
+    const coin = `${STRINGS.coinIcon} 4`;
+    expect(marks).toEqual([
+      owned,
+      owned,
+      owned,
+      owned,
+      coin,
+      owned,
+      coin,
+      coin,
+    ]);
+    expect(
+      option("wardrobe-outfit-plaid")
+        .querySelector(".price")
+        ?.getAttribute("aria-label"),
+    ).toBe(`${STRINGS.mirror.price}: 4`);
+    expect(price("hoodie")).toBe(owned);
+    expect(option("wardrobe-outfit-dress").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(disabled("wardrobe-confirm")).toBe(true);
+    expect(disabled("wardrobe-cancel")).toBe(true);
+  });
+
+  it("previews every outfit for free and keeps the balance", () => {
+    openShop();
+    const all = [
+      ...document.querySelectorAll<HTMLElement>("#wardrobe .choice"),
+    ];
+    for (const button of all) {
+      button.click();
+      expect(previews.at(-1)).toBe(button.dataset["option"]);
+    }
+    expect(previews).toHaveLength(9);
+    expect(option("coin-count").textContent).toBe("17");
+    expect(wearOutfit).not.toHaveBeenCalled();
+  });
+
+  it("keeps an outfit for sale as a preview and shows its price", () => {
+    openShop();
+    click("wardrobe-outfit-plaid");
+    expect(option("wardrobe-note").textContent).toBe(
+      `${STRINGS.extraOutfits.plaid.label} ${STRINGS.coinIcon} 4`,
+    );
+    expect(disabled("wardrobe-confirm")).toBe(true);
+    expect(disabled("wardrobe-cancel")).toBe(false);
+    click("wardrobe-confirm");
+    expect(wearOutfit).not.toHaveBeenCalled();
+  });
+
+  it("wears an owned outfit once and saves it", () => {
+    openShop();
+    click("wardrobe-outfit-hoodie");
+    expect(disabled("wardrobe-confirm")).toBe(false);
+    click("wardrobe-confirm");
+    click("wardrobe-confirm");
+    expect(wearOutfit).toHaveBeenCalledTimes(1);
+    expect(wearOutfit).toHaveBeenCalledWith("hoodie");
+    expect(wearOutfit).toHaveReturnedWith({ ...saved.look, outfit: "hoodie" });
+    expect(disabled("wardrobe-confirm")).toBe(true);
+    expect(previews.at(-1)).toBe("hoodie");
+    expect(option("coin-count").textContent).toBe("17");
+  });
+
+  it("drops the preview on cancel and on exit", () => {
+    const app = openShop();
+    click("wardrobe-outfit-raincoat");
+    click("wardrobe-cancel");
+    expect(previews.at(-1)).toBe("dress");
+    expect(app.current()).toBe("room");
+    expect(disabled("wardrobe-cancel")).toBe(true);
+    click("wardrobe-outfit-stripes");
+    click("room-exit");
+    expect(previews.at(-1)).toBe("dress");
+    expect(wearOutfit).not.toHaveBeenCalled();
+    app.openRoom("clothes");
+    expect(option("wardrobe-outfit-dress").getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+
+  it("names a saved extra outfit on the confirmed screen", () => {
+    document.body.innerHTML = '<main id="app"></main>';
+    const actions = makeActions(vi.fn(), undefined, undefined, {
+      ...saved,
+      look: { ...saved.look, outfit: "raincoat" },
+      outfits: [...saved.outfits, "raincoat"],
+    });
+    mountApp(document.getElementById("app") as HTMLElement, actions);
+    click("start-button");
+    expect(
+      document.getElementById("confirmed-screen")?.getAttribute("aria-label"),
+    ).toContain(STRINGS.extraOutfits.raincoat.label);
   });
 });

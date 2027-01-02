@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_LOOK,
+  EXTRA_OUTFITS,
   EYES,
   HAIR_COLORS,
   HAIR_STYLES,
   NAMES,
   OUTFITS,
+  SHOP_OUTFITS,
   SKIN_TONES,
   isValidChoice,
   optionsOf,
@@ -22,6 +24,27 @@ const CATEGORIES: Category[] = [
   "hairColor",
   "outfit",
 ];
+
+describe("shop outfits", () => {
+  it("has four start outfits and four different extra outfits", () => {
+    expect(OUTFITS).toHaveLength(4);
+    expect(EXTRA_OUTFITS).toHaveLength(4);
+    expect(SHOP_OUTFITS.map(({ id }) => id)).toHaveLength(
+      new Set(SHOP_OUTFITS.map(({ id }) => id)).size,
+    );
+    expect(optionsOf("outfit")).toBe(SHOP_OUTFITS);
+    for (const outfit of SHOP_OUTFITS) {
+      expect(outfit.icon).not.toBe("");
+      expect(outfit.label).not.toBe("");
+    }
+  });
+
+  it("accepts each extra outfit in a look", () => {
+    for (const { id } of EXTRA_OUTFITS) {
+      expect(isValidChoice("outfit", id)).toBe(true);
+    }
+  });
+});
 
 describe("option lists", () => {
   it("has a short list of names, four skin tones and three eye options", () => {
