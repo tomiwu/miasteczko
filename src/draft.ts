@@ -7,6 +7,7 @@ import {
   type Category,
   type Look,
 } from "./choices";
+import { withHair } from "./logic/salon";
 
 export interface Character {
   readonly look: Look;
@@ -21,6 +22,9 @@ export interface Draft {
   choose(category: Category, id: string): boolean;
   confirm(): Character;
   confirmed(): Character | undefined;
+  // Changes the hair of the confirmed character. It is free for an owned style.
+  // Returns undefined and changes nothing when the style is not owned.
+  restyle(style: string, color: string): Character | undefined;
 }
 
 // The draft is a preview. Only confirm() changes the confirmed progress.
@@ -47,5 +51,13 @@ export function createDraft(restored?: Character): Draft {
       return confirmed;
     },
     confirmed: () => confirmed,
+    restyle(style: string, color: string): Character | undefined {
+      const next = confirmed && withHair(confirmed, style, color);
+      if (next) {
+        confirmed = next;
+        draft = next.look;
+      }
+      return next;
+    },
   };
 }

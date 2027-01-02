@@ -82,3 +82,35 @@ describe("createDraft with a save", () => {
     expect(draft.choose("eyes", "happy")).toBe(false);
   });
 });
+
+describe("restyle", () => {
+  const saved = {
+    look: { ...DEFAULT_LOOK, hairStyle: "curls" },
+    outfits: ["sweater", "sports", "dress", "overalls"],
+    hairStyles: ["curls"],
+    coins: 4,
+  };
+
+  it("changes the color of the owned style and keeps the coins", () => {
+    const draft = createDraft(saved);
+    const next = draft.restyle("curls", "mint");
+    expect(next?.look.hairColor).toBe("mint");
+    expect(next?.coins).toBe(4);
+    expect(draft.confirmed()).toBe(next);
+    expect(draft.look()).toEqual(next?.look);
+    expect(draft.confirm()).toBe(next);
+  });
+
+  it("keeps the character for a style that the player does not own", () => {
+    const draft = createDraft(saved);
+    expect(draft.restyle("bob", "mint")).toBeUndefined();
+    expect(draft.confirmed()).toBe(saved);
+    expect(draft.look()).toEqual(saved.look);
+  });
+
+  it("does nothing before the first confirmation", () => {
+    const draft = createDraft();
+    expect(draft.restyle("ponytail", "mint")).toBeUndefined();
+    expect(draft.look()).toEqual(DEFAULT_LOOK);
+  });
+});

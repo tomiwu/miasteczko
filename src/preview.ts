@@ -4,6 +4,7 @@ import type { Look } from "./choices";
 
 export const TURN_STEP = Math.PI / 4;
 const TURN_SPEED = 9;
+const FULL_TURN = Math.PI * 2;
 const SNAP_DISTANCE = 0.002;
 const FOV = 30;
 // The character and its pedestal must stay inside this box.
@@ -16,6 +17,8 @@ export interface PreviewHandle {
   camera: THREE.PerspectiveCamera;
   character: THREE.Group;
   turnBy(steps: number): void;
+  // Turns the character to the front by the shortest way.
+  faceFront(): void;
   // Shows a new look at once. It keeps the turn angle.
   setLook(look: Look): void;
   step(deltaSeconds: number): void;
@@ -74,6 +77,9 @@ export function createPreview(width: number, height: number): PreviewHandle {
     resize,
     turnBy(steps: number): void {
       targetYaw += steps * TURN_STEP;
+    },
+    faceFront(): void {
+      targetYaw = Math.round(pivot.rotation.y / FULL_TURN) * FULL_TURN;
     },
     setLook(look: Look): void {
       applyLook(character, look);

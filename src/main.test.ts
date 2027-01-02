@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
-import type { Camera, Scene } from "three";
+import type { Camera, Mesh, MeshToonMaterial, Scene } from "three";
+import { DEFAULT_LOOK, HAIR_COLORS } from "./choices";
+import { serializeSave } from "./save/record";
 import { TOWN } from "./logic/townMap";
 import { buildShops } from "./logic/shops";
 import type { TownView } from "./render/townView";
@@ -100,7 +102,8 @@ it("starts each town visit on the square and sends input to the active scene", a
   Object.assign(made!.walker, { x: shop.exit.x, z: shop.exit.z });
   frame(550);
   expect(document.getElementById("room-screen")?.hidden).toBe(false);
-  expect(viewport.getAttribute("aria-label")).toBe(STRINGS.roomSceneLabel);
+  // The first shop is the salon. Its room is a mirror.
+  expect(viewport.getAttribute("aria-label")).toBe(STRINGS.mirrorSceneLabel);
   const inRoom = position();
   key("keydown", "ArrowUp");
   viewport.dispatchEvent(
@@ -173,5 +176,79 @@ it("plays in memory and shows a warning when the storage is full", async () => {
   click("town-button");
   expect(document.getElementById("town-screen")?.hidden).toBe(false);
   expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+  vi.restoreAllMocks();
+});
+
+it("previews hair in the mirror, saves a free change and drops the rest", async () => {
+  // A saved character owns the ponytail only. The color is pink.
+  localStorage.setItem(
+    SAVE_KEY,
+    serializeSave({
+      look: DEFAULT_LOOK,
+      outfits: ["sweater", "sports", "dress", "overalls"],
+      hairStyles: ["ponytail"],
+      coins: 30,
+    }),
+  );
+  vi.resetModules();
+  document.body.innerHTML = '<div id="viewport"></div><main id="app"></main>';
+  const viewport = document.getElementById("viewport")!;
+  const frames = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+  const frame = (time: number) => frames.mock.lastCall![0](time);
+  const click = (id: string) => document.getElementById(id)!.click();
+  const saved = () => JSON.parse(localStorage.getItem(SAVE_KEY) ?? "{}");
+  await import("./main");
+  click("start-button");
+  frame(100);
+  const salon = buildShops(TOWN)[0]!;
+  const openSalon = (time: number) => {
+    Object.assign(made!.walker, { x: salon.exit.x, z: salon.exit.z });
+    frame(time);
+  };
+  // The color of the first hair part on the town character.
+  const townColor = (): number | undefined => {
+    let color: number | undefined;
+    made!.character.getObjectByName("hair")?.traverse((node) => {
+      if (color === undefined && node.userData["hair"]) {
+        color = ((node as Mesh).material as MeshToonMaterial).color.getHex();
+      }
+    });
+    return color;
+  };
+  openSalon(200);
+  expect(viewport.dataset["hair"]).toBe("ponytail,pink");
+  const before = localStorage.getItem(SAVE_KEY);
+
+  // A preview and a cancel change nothing.
+  click("mirror-hairColor-mint");
+  click("mirror-hairStyle-curls");
+  expect(viewport.dataset["hair"]).toBe("curls,mint");
+  click("mirror-confirm");
+  click("mirror-cancel");
+  expect(viewport.dataset["hair"]).toBe("ponytail,pink");
+  expect(localStorage.getItem(SAVE_KEY)).toBe(before);
+
+  // An exit drops an unfinished preview.
+  click("mirror-hairColor-blue");
+  click("room-exit");
+  frame(300);
+  expect(viewport.dataset["hair"]).toBe("ponytail,pink");
+  expect(localStorage.getItem(SAVE_KEY)).toBe(before);
+  expect(townColor()).toBe(HAIR_COLORS[0].color);
+
+  // A free color change on the owned style stays in the town and in the save.
+  openSalon(400);
+  click("mirror-hairColor-red");
+  click("mirror-confirm");
+  expect(saved().look).toMatchObject({
+    hairStyle: "ponytail",
+    hairColor: "red",
+  });
+  expect(saved().coins).toBe(30);
+  click("room-exit");
+  frame(500);
+  expect(viewport.dataset["hair"]).toBe("ponytail,red");
+  expect(townColor()).toBe(HAIR_COLORS.find((c) => c.id === "red")?.color);
+  expect(document.getElementById("coin-count")?.textContent).toBe("30");
   vi.restoreAllMocks();
 });

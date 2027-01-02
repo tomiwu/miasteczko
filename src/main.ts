@@ -5,8 +5,10 @@ import { mountApp, type AppHandle } from "./app";
 import { createDraft } from "./draft";
 import { createPreview } from "./preview";
 import { browserStorage, createSaveStore } from "./save/store";
+import { hairPrice } from "./logic/salon";
 import { TOWN } from "./logic/townMap";
 import { createTownView, type TownView } from "./render/townView";
+import type { Look } from "./choices";
 import { STRINGS } from "./strings";
 import "./style.css";
 
@@ -40,6 +42,12 @@ if (root && viewport) {
   preview.setLook(draft.look());
   // The town builds on the first visit. The title screen opens faster.
   let town: TownView | undefined;
+  // True while the salon mirror is open. The mirror shows the preview scene.
+  let mirror = false;
+  // Browser tests compare the hair in the mirror with the hair in the town.
+  const tagHair = (look: Look): void => {
+    viewport.dataset["hair"] = `${look.hairStyle},${look.hairColor}`;
+  };
   const app: AppHandle = mountApp(root, {
     turnBy: (steps) => preview.turnBy(steps),
     look: () => draft.look(),
@@ -54,6 +62,19 @@ if (root && viewport) {
       return character.look;
     },
     confirmed: () => draft.confirmed()?.look,
+    hairPrice: (style) => hairPrice(draft.confirmed(), style),
+    previewHair(look) {
+      preview.setLook(look);
+      tagHair(look);
+    },
+    confirmHair(style, color) {
+      const character = draft.restyle(style, color);
+      if (character) {
+        store.save(character);
+        town?.setLook(character.look);
+      }
+      return character?.look;
+    },
     coins: () => draft.confirmed()?.coins ?? 0,
     warning: () => store.warning(),
     resetSave: () => store.reset(),
@@ -66,23 +87,38 @@ if (root && viewport) {
       const character = draft.confirmed();
       if (!character) return;
       town ??= createTownView(...sizeOf(), TOWN, (shop) => {
+        mirror = shop === "salon";
+        // The mirror shows the front of the character.
+        preview.faceFront();
         app.openRoom(shop);
         setSceneLabel();
       });
       town.setLook(character.look);
+      tagHair(character.look);
       const view = new URLSearchParams(window.location.search).get("view");
       town.setOverhead(view === "overhead");
       town.toSquare();
       town.visit(view);
     },
-    leaveRoom: () => town?.leaveRoom(),
+    leaveRoom() {
+      mirror = false;
+      town?.leaveRoom();
+      const character = draft.confirmed();
+      if (character) {
+        preview.setLook(character.look);
+        tagHair(character.look);
+      }
+    },
   });
   const inTown = (): TownView | undefined =>
     app.current() === "town" ? town : undefined;
+  // The town view that draws now. The mirror and the other screens use the preview.
+  const activeTown = (): TownView | undefined =>
+    inTown() ?? (app.current() === "room" && !mirror ? town : undefined);
   const setSceneLabel = (): void => {
     const labels = {
       town: STRINGS.townSceneLabel,
-      room: STRINGS.roomSceneLabel,
+      room: mirror ? STRINGS.mirrorSceneLabel : STRINGS.roomSceneLabel,
       title: STRINGS.sceneLabel,
       creator: STRINGS.sceneLabel,
       outfit: STRINGS.sceneLabel,
@@ -127,7 +163,7 @@ if (root && viewport) {
     frameCount += 1;
     viewport.dataset["frame"] = String(frameCount);
     // The town is drawn behind a room. It does not move while a room is open.
-    const active = inTown() ?? (app.current() === "room" ? town : undefined);
+    const active = activeTown();
     setSceneLabel();
     if (active) {
       active.step(delta);

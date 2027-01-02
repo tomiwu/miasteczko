@@ -300,9 +300,15 @@ test("offers six hair styles and eight hair colors as large icons", async ({
   page,
 }) => {
   await openCreator(page);
-  await expect(page.locator(".choice-hairStyle")).toHaveCount(6);
-  await expect(page.locator(".choice-hairColor")).toHaveCount(8);
-  const buttons = page.locator(".choice-hairStyle, .choice-hairColor");
+  await expect(page.locator("#creator-screen .choice-hairStyle")).toHaveCount(
+    6,
+  );
+  await expect(page.locator("#creator-screen .choice-hairColor")).toHaveCount(
+    8,
+  );
+  const buttons = page.locator(
+    "#creator-screen .choice-hairStyle, #creator-screen .choice-hairColor",
+  );
   for (const button of await buttons.all()) {
     await expectBigAndVisible(button);
   }
