@@ -82,6 +82,21 @@ log(
     : `Agent chain: ${LABELS.join(" -> ")}. Cursor CLI fallback is off.`,
 );
 
+/** Claude Code hit its usage limit and CURSOR_FALLBACK is off. */
+class ClaudeLimitPause extends Error {
+  constructor(phaseName: string) {
+    super(`Claude limit during ${phaseName}; Cursor fallback is off.`);
+  }
+}
+
+function claudeLimitActive(): boolean {
+  return (
+    !CURSOR_FALLBACK &&
+    claudeResetAtMs !== undefined &&
+    claudeResetAtMs > Date.now()
+  );
+}
+
 let agentIndex = 0;
 let claudeResetAtMs: number | undefined;
 
@@ -223,7 +238,9 @@ async function runAgentPhase(
     claudeResetAtMs,
     Date.now(),
   );
-  if (agentIndex === 0) claudeResetAtMs = undefined;
+  // With CURSOR_FALLBACK=0 the only agent is Claude Code. Keep the reset time,
+  // so the loop knows that the Claude limit is still active.
+  if (agentIndex === 0 && CURSOR_FALLBACK) claudeResetAtMs = undefined;
 
   while (true) {
     const label = LABELS[agentIndex] ?? LABELS[0];
@@ -268,6 +285,14 @@ async function runAgentPhase(
         log(`Switching from ${label} to ${LABELS[next]} for ${phaseName}.`);
         agentIndex = next;
         continue;
+      }
+      if (
+        !CURSOR_FALLBACK &&
+        claudeResetAtMs !== undefined &&
+        CLAUDE_LIMIT.test(output) &&
+        isClaudeLabel(label)
+      ) {
+        throw new ClaudeLimitPause(phaseName);
       }
       throw new Error(`All agents stalled during ${phaseName}.`);
     }
@@ -316,7 +341,22 @@ async function main(): Promise<void> {
       hasTownLayoutOnMain,
       openPrIssueNumbers: [...openPrs.keys()],
       skipArt: !ART_ASTRA,
+      onlyArt: claudeLimitActive(),
     });
+
+    if (!nextIssue && claudeLimitActive()) {
+      const resetAt = claudeResetAtMs ?? Date.now();
+      const waitMs = Math.max(
+        1_000,
+        Math.min(resetAt - Date.now(), IDLE_POLL_MINUTES * 60_000),
+      );
+      const note = `Claude limit is active and Cursor fallback is off; no art issue is ready. Wait ${Math.ceil(waitMs / 60_000)} min (Claude reset ${new Date(resetAt).toISOString()}).`;
+      log(note);
+      updateStatus("waiting", null, note);
+      if (DRY_RUN) return;
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
 
     if (!nextIssue) {
       const openSandcastle = issues.filter(
@@ -543,6 +583,11 @@ async function main(): Promise<void> {
           `PR #${prNumber} was not merged in this cycle; continuing to next poll.`,
         );
       }
+    } catch (error) {
+      if (!(error instanceof ClaudeLimitPause)) throw error;
+      log(
+        `${error.message} Go back to issue selection. Until the reset, the loop selects only art issues.`,
+      );
     } finally {
       await sandbox.close();
     }
