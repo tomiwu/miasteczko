@@ -37,12 +37,15 @@ export function buildShops(map: TownMap): Shop[] {
 }
 
 export interface DoorTracker {
-  // Returns the shop id once, when the walker enters a door zone.
-  update(walker: Point): ShopId | null;
+  // On a walk to a shop, ignore other doors along the route.
+  update(walker: Point, destination?: Shop): ShopId | null;
   // The shop that is open now, or null.
   open(): Shop | null;
   // Closes the open shop. The same door stays locked until the walker leaves it.
   close(): Shop | null;
+  // Unlocks the door of one shop. The player asked for this shop again.
+  // The lock of a different shop stays.
+  unlock(shop: Shop): void;
   reset(): void;
 }
 
@@ -52,18 +55,23 @@ export function createDoorTracker(shops: readonly Shop[]): DoorTracker {
   const near = (shop: Shop, p: Point): boolean =>
     distance(shop.exit, p) <= TRIGGER_RADIUS;
   // A locked door opens again after the walker leaves its zone.
-  const unlock = (p: Point): void => {
+  const release = (p: Point): void => {
     locked = locked && near(locked, p) ? locked : null;
   };
-  const doorAt = (p: Point): Shop | null =>
-    shops.find((shop) => shop !== locked && near(shop, p)) ?? null;
+  const doorAt = (p: Point, destination?: Shop): Shop | null =>
+    shops.find(
+      (shop) =>
+        (!destination || shop === destination) &&
+        shop !== locked &&
+        near(shop, p),
+    ) ?? null;
   return {
-    update(walker): ShopId | null {
+    update(walker, destination): ShopId | null {
       if (open) {
         return null;
       }
-      unlock(walker);
-      open = doorAt(walker);
+      release(walker);
+      open = doorAt(walker, destination);
       return open?.id ?? null;
     },
     open: () => open,
@@ -72,6 +80,9 @@ export function createDoorTracker(shops: readonly Shop[]): DoorTracker {
       locked = closed;
       open = null;
       return closed;
+    },
+    unlock(shop): void {
+      locked = locked === shop ? null : locked;
     },
     reset(): void {
       open = null;

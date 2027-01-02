@@ -265,10 +265,16 @@ Each door has a round sign with an icon. The town screen lists each icon with it
 The character enters when it stands within `TRIGGER_RADIUS` of the door anchor.
 A wall keeps the character farther away, so a wall cannot open a room.
 A click only sets a route. Only a walk into the door opens a room.
+The shop buttons in the top right corner set a route to the shop door.
+A click on a shop building or its sign does the same.
+Other shop doors stay closed along this route.
+`src/render/shopTargets.ts` makes the click box 1 unit larger than the building on each side.
+A shop that the camera view hides, or that is behind a different building, gets no click.
 
 The room opens once. The town ignores clicks and keys while it is open.
 The exit control puts the character on the same door anchor and clears the route.
 The door stays locked until the character leaves the trigger.
+A click on the same shop or its button unlocks the door and opens the room again.
 The look of the character does not change. The room has no activity yet.
 
 ## Delivery
