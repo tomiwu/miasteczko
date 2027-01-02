@@ -29,7 +29,7 @@ export default tseslint.config(
     // A short typed wait fails on a slow CI runner, because the game state
     // follows the frames. Tests use the named waits from e2e/helpers.ts.
     files: ["e2e/**/*.ts"],
-    ignores: ["e2e/helpers.ts"],
+    ignores: ["e2e/helpers.ts", "e2e/origin.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -39,10 +39,29 @@ export default tseslint.config(
             "Do not type a wait time. Use a named wait from e2e/helpers.ts.",
         },
         {
+          selector: "Literal[value=/127\\.0\\.0\\.1|localhost|:4173/]",
+          message:
+            "Do not type the server address. Use ORIGIN from e2e/origin.ts.",
+        },
+        {
           selector:
             "CallExpression[callee.property.name='setTimeout'][callee.object.name='test']",
           message:
             "Do not set a test time in a test. Use a named wait from e2e/helpers.ts.",
+        },
+      ],
+    },
+  },
+  {
+    // The server port changes for each run. Only e2e/origin.ts knows it.
+    files: ["e2e/helpers.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[value=/127\\.0\\.0\\.1|localhost|:4173/]",
+          message:
+            "Do not type the server address. Use ORIGIN from e2e/origin.ts.",
         },
       ],
     },

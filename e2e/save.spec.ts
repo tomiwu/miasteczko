@@ -1,8 +1,8 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { TOWN } from "../src/logic/townMap";
+import { ORIGIN } from "./origin";
 
 const KEY = "miasteczko.save";
-const ORIGIN = "http://127.0.0.1:4173/miasteczko/";
 
 // Records each request. The save must stay in the browser.
 function watch(page: Page): { requests: Request[]; errors: string[] } {
