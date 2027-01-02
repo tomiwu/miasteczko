@@ -8,6 +8,7 @@ const character: Character = {
   look: DEFAULT_LOOK,
   outfits: OUTFITS.map(({ id }) => id),
   hairStyles: ["ponytail"],
+  parcels: [],
   coins: 30,
 };
 

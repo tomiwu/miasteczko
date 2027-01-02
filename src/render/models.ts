@@ -72,7 +72,9 @@ class Model {
 
   mesh(b: Box, name: string) {
     const mesh = new T.Mesh(mergeGeometries(this.parts), paint);
-    mesh.add(new T.Mesh(mergeGeometries(this.edges), ink));
+    if (this.edges.length) {
+      mesh.add(new T.Mesh(mergeGeometries(this.edges), ink));
+    }
     mesh.name = name;
     mesh.rotation.y = -b.a;
     mesh.position.set(b.x, 0, b.z);
@@ -410,4 +412,53 @@ export function house(b: Box, i: number, name: string) {
     m.put(new T.SphereGeometry(0.1, 5, 3), gold, 0.42, 1.1, b.hv + 0.12);
   }
   return m.mesh(b, name);
+}
+
+// Each digit is a grid of 3 × 5 pixels. One character is one pixel, top row first.
+const DIGITS = [
+  "111101101101111",
+  "010110010010111",
+  "111001111100111",
+  "111001111001111",
+  "101101111001001",
+  "111100111001111",
+  "111100111101111",
+  "111001001001001",
+  "111101111101111",
+  "111101111001111",
+];
+const PIXEL = 0.14;
+const BOARD_Y = 2.1;
+
+// A small sign on a post. It shows a house icon, a coin and the price.
+// It has no letters. The front of the sign looks along the box angle.
+// The icon uses flat shapes, because only the front shows. This keeps the mesh small.
+export function parcelSign(box: Box, price: number, name: string) {
+  const m = new Model();
+  const flat = (
+    g: T.BufferGeometry,
+    c: number,
+    x: number,
+    y: number,
+    z: number,
+  ) => m.put(g, c, x, y, z);
+  m.box(0x95614a, 0, 0.9, 0, 0.16, 1.8, 0.16);
+  m.box(cream, 0, BOARD_Y, 0, 2.7, 1.1, 0.12);
+  flat(new T.PlaneGeometry(0.6, 0.42), 0xff8fb1, -0.95, BOARD_Y - 0.1, 0.07);
+  const roof = new T.CircleGeometry(0.5, 3, Math.PI / 2).scale(1.4, 0.7, 1);
+  flat(roof, 0xce5960, -0.95, BOARD_Y + 0.3, 0.07);
+  flat(new T.PlaneGeometry(0.14, 0.22), 0x895473, -0.95, BOARD_Y - 0.2, 0.08);
+  flat(new T.CircleGeometry(0.25, 8), gold, -0.3, BOARD_Y, 0.07);
+  const digits = String(price).split("").map(Number);
+  const width = digits.length * 4 * PIXEL - PIXEL;
+  digits.forEach((digit, d) => {
+    [...DIGITS[digit]!].forEach((on, i) => {
+      if (on === "1") {
+        const x = 0.65 - width / 2 + (d * 4 + (i % 3)) * PIXEL + PIXEL / 2;
+        const y = BOARD_Y + (2 - Math.floor(i / 3)) * PIXEL;
+        flat(new T.PlaneGeometry(PIXEL, PIXEL), slate, x, y, 0.07);
+      }
+    });
+  });
+  return m.mesh(box, name);
 }

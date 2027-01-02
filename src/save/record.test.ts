@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_LOOK } from "../choices";
 import type { Character } from "../draft";
+import { TOWN } from "../logic/townMap";
 import {
   SAVE_LIMIT_BYTES,
   SAVE_VERSION,
@@ -14,6 +15,7 @@ const character: Character = {
   look: { ...DEFAULT_LOOK, name: "cloud", hairStyle: "bob" },
   outfits: OUTFITS,
   hairStyles: ["bob"],
+  parcels: [],
   coins: 30,
 };
 const record = () =>
@@ -54,6 +56,28 @@ describe("serializeSave and parseSave", () => {
   });
 });
 
+describe("owned parcels", () => {
+  const ids = [TOWN.parcels[0]!.id, TOWN.parcels[5]!.id];
+
+  it("saves the owned parcel IDs and reads them back", () => {
+    const owner: Character = { ...character, parcels: ids };
+    expect(record()["parcels"]).toEqual([]);
+    expect(parseSave(serializeSave(owner))).toEqual(owner);
+    expect(serializeSave(owner)).toContain(ids[1]);
+  });
+
+  it("drops a repeated parcel ID", () => {
+    expect(parse({ ...record(), parcels: [ids[0], ids[0]] })?.parcels).toEqual([
+      ids[0],
+    ]);
+  });
+
+  it("loads a record from version 1 with no parcels and keeps the progress", () => {
+    const older = { ...record(), version: 1, coins: 17, parcels: undefined };
+    expect(parse(older)).toEqual({ ...character, coins: 17, parcels: [] });
+  });
+});
+
 describe("invalid records", () => {
   it.each([
     ["not JSON", "{oops"],
@@ -84,6 +108,10 @@ describe("invalid records", () => {
     ["no hair styles", { hairStyles: [] }],
     ["hair styles without the chosen one", { hairStyles: ["curls"] }],
     ["an unknown hair style", { hairStyles: ["bob", 5] }],
+    ["parcels that are not a list", { parcels: "parcel-plot-south-1" }],
+    ["an unknown parcel", { parcels: ["parcel-nowhere"] }],
+    ["a parcel ID that is not text", { parcels: [3] }],
+    ["no parcels field", { parcels: undefined }],
     ["a text balance", { coins: "30" }],
     ["a fraction balance", { coins: 1.5 }],
     ["a negative balance", { coins: -1 }],
@@ -120,6 +148,7 @@ describe("migration of an older record", () => {
       look: older.look,
       outfits: OUTFITS,
       hairStyles: ["waves"],
+      parcels: [],
       coins: 12,
     });
   });

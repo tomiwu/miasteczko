@@ -6,9 +6,11 @@ import {
   type Look,
 } from "../choices";
 import type { Character } from "../draft";
+import { TOWN } from "../logic/townMap";
 
 // Version 1 is the first record that the game writes.
-export const SAVE_VERSION = 1;
+// Version 2 adds the IDs of the parcels that the player owns.
+export const SAVE_VERSION = 2;
 export const SAVE_LIMIT_BYTES = 64 * 1024;
 const MAX_COINS = 1_000_000;
 
@@ -40,9 +42,15 @@ function fromVersion0(record: Raw): Raw {
   };
 }
 
+// A record from version 1 has no parcels. The player owns none.
+function fromVersion1(record: Raw): Raw {
+  return { ...record, version: 2, parcels: [] };
+}
+
 // Each step moves a record up by one version. It never changes the coins.
 const MIGRATIONS: Readonly<Record<number, (record: Raw) => Raw>> = {
   0: fromVersion0,
+  1: fromVersion1,
 };
 
 // Returns undefined when a step is missing.
@@ -89,6 +97,15 @@ function readOwned(
   return known ? [...new Set<string>(value)] : undefined;
 }
 
+const PARCEL_IDS: ReadonlySet<string> = new Set(TOWN.parcels.map((p) => p.id));
+
+// A list of owned parcel IDs. Each ID must be a parcel on the town map.
+function readParcels(value: unknown): string[] | undefined {
+  const known =
+    Array.isArray(value) && value.every((id) => PARCEL_IDS.has(id as string));
+  return known ? [...new Set<string>(value)] : undefined;
+}
+
 function readCoins(value: unknown): number | undefined {
   const valid = Number.isInteger(value) && (value as number) >= 0;
   return valid && (value as number) <= MAX_COINS
@@ -96,22 +113,24 @@ function readCoins(value: unknown): number | undefined {
     : undefined;
 }
 
+// The owned outfits and hair styles. Each list holds the chosen item.
+function readItems(record: Raw, look: Look) {
+  const outfits = readOwned(record["outfits"], "outfit", look.outfit);
+  const styles = readOwned(record["hairStyles"], "hairStyle", look.hairStyle);
+  return outfits && styles ? { outfits, hairStyles: styles } : undefined;
+}
+
+function readRest(record: Raw) {
+  const parcels = readParcels(record["parcels"]);
+  const coins = readCoins(record["coins"]);
+  return parcels && coins !== undefined ? { parcels, coins } : undefined;
+}
+
 function readCharacter(record: Raw): Character | undefined {
   const look = readLook(record["look"]);
-  if (!look) {
-    return undefined;
-  }
-  const outfits = readOwned(record["outfits"], "outfit", look.outfit);
-  const hairStyles = readOwned(
-    record["hairStyles"],
-    "hairStyle",
-    look.hairStyle,
-  );
-  const coins = readCoins(record["coins"]);
-  if (!outfits || !hairStyles || coins === undefined) {
-    return undefined;
-  }
-  return { look, outfits, hairStyles, coins };
+  const items = look && readItems(record, look);
+  const rest = readRest(record);
+  return look && items && rest && { look, ...items, ...rest };
 }
 
 function parseJson(text: string): unknown {

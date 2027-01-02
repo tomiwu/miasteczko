@@ -1,10 +1,18 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { boxesOverlap, strip, type Box, type Point } from "../logic/geometry";
+import {
+  boxesOverlap,
+  distance,
+  halfExtent,
+  strip,
+  type Box,
+  type Point,
+} from "../logic/geometry";
 import { buildShops, type ShopId } from "../logic/shops";
 import { banksAt } from "../logic/river";
 import { DOOR_GAP, inRiver, solidBoxes, type TownMap } from "../logic/townMap";
-import { house, landmarks, model } from "./models";
+import { house, landmarks, model, parcelSign } from "./models";
+import type { Parcel } from "../logic/parcels";
 
 const OUTLINE = new THREE.MeshBasicMaterial({
   color: 0x3c2a4d,
@@ -15,6 +23,13 @@ export const DECK_HEIGHT = 0.2;
 // Overhead marks use flat colors with no shading.
 export const MARK_HOUSE = 0xff2f7d;
 export const MARK_PLOT = 0xffb000;
+
+// Soft borders show in the play view. Strong borders show in the overhead view.
+const BORDERS = [
+  { width: 0.14, color: 0xffffff, opacity: 0.5 },
+  { width: 0.7, color: 0x4b2fd0, opacity: 0.9 },
+] as const;
+const BORDER_HEIGHT = 0.08;
 
 // A flat shape on the ground. It has no outline.
 function flat(box: Box, color: number, y: number, h = 0.04): THREE.Mesh {
@@ -342,6 +357,92 @@ function buildCrossings(map: TownMap, group: THREE.Group): void {
   group.add(model(map.castleApproach, "bridge"));
 }
 
+// Four thin strips around a parcel. They lie just outside its box.
+function ring(box: Box, width: number): THREE.BufferGeometry[] {
+  const cos = Math.cos(box.a);
+  const sin = Math.sin(box.a);
+  const at = (u: number, v: number, length: number, across: boolean) =>
+    plane(across ? width : length, across ? length : width)
+      .rotateY(-box.a)
+      .translate(
+        box.x + cos * u - sin * v,
+        BORDER_HEIGHT,
+        box.z + sin * u + cos * v,
+      );
+  const side = width / 2;
+  const long = box.hu * 2 + width * 2;
+  return [-1, 1].flatMap((s) => [
+    at(0, s * (box.hv + side), long, false),
+    at(s * (box.hu + side), 0, box.hv * 2, true),
+  ]);
+}
+
+// One soft mesh and one strong mesh. Only one of them shows at a time.
+function buildParcelBorders(parcels: readonly Parcel[]): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "parcel-borders";
+  BORDERS.forEach(({ width, color, opacity }, i) => {
+    const mesh = new THREE.Mesh(
+      mergeGeometries(parcels.flatMap((p) => ring(p.box, width))),
+      new THREE.MeshToonMaterial({
+        color,
+        opacity,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    mesh.visible = i === 0;
+    group.add(mesh);
+  });
+  return group;
+}
+
+// Shows the strong borders in the overhead view, and the soft borders in play.
+export function showStrongBorders(town: THREE.Object3D, strong: boolean) {
+  const borders = town.getObjectByName("parcel-borders")!;
+  borders.children.forEach((mesh, i) => (mesh.visible = strong === (i === 1)));
+}
+
+export const signName = (id: string): string => `sign-${id}`;
+
+// A sign stands outside the front corner of each parcel. It never blocks
+// the access point in the middle of the front.
+function buildParcelSign(parcel: Parcel): THREE.Mesh {
+  const { box, access } = parcel;
+  const length = distance(access, box);
+  const front = {
+    x: (access.x - box.x) / length,
+    z: (access.z - box.z) / length,
+  };
+  const side = { x: -front.z, z: front.x };
+  const out = halfExtent(box, front) + 0.12;
+  const along = halfExtent(box, side) - 0.3;
+  const sign = parcelSign(
+    {
+      hu: 0,
+      hv: 0,
+      a: -Math.atan2(front.x, front.z),
+      x: box.x + front.x * out + side.x * along,
+      z: box.z + front.z * out + side.z * along,
+    },
+    parcel.price,
+    signName(parcel.id),
+  );
+  // The view hides a sign that stands between the camera and the player.
+  const { x, z } = sign.position;
+  sign.userData["solids"] = [{ x, z, hu: 1.4, hv: 0.3, a: -sign.rotation.y }];
+  sign.userData["decor"] = true;
+  return sign;
+}
+
+// Borders for all parcels. A sign for each free parcel.
+function addParcelMarks(group: THREE.Group, parcels: readonly Parcel[]) {
+  group.add(buildParcelBorders(parcels));
+  for (const parcel of parcels.filter((p) => p.owner === null)) {
+    group.add(buildParcelSign(parcel));
+  }
+}
+
 // Keep a building, its door and its sign in one group. The view can hide it.
 function building(
   solids: readonly Box[],
@@ -405,6 +506,7 @@ export function buildTownScene(map: TownMap): THREE.Group {
       building([b], site.door, group, house(b, i, site.id));
     });
   buildShopSigns(map, group);
+  addParcelMarks(group, map.parcels);
   const add = (box: Box, mesh: THREE.Mesh) => {
     mesh.userData["solids"] = [box];
     group.add(mesh);

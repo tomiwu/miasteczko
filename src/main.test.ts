@@ -197,6 +197,7 @@ it("previews hair in the mirror, saves changes and drops the rest", async () => 
       look: DEFAULT_LOOK,
       outfits: ["sweater", "sports", "dress", "overalls"],
       hairStyles: ["ponytail"],
+      parcels: [],
       coins: 30,
     }),
   );
@@ -268,6 +269,7 @@ it("previews hair in the mirror, saves changes and drops the rest", async () => 
   expect(saved()).toMatchObject({
     coins: 28,
     hairStyles: ["ponytail", "curls"],
+    parcels: [],
     look: { hairStyle: "curls", hairColor: "red" },
   });
   click("room-exit");
@@ -285,6 +287,7 @@ it("previews outfits in the fitting room, saves an owned one and drops the rest"
       look: { ...DEFAULT_LOOK, outfit: "dress" },
       outfits: ["sweater", "sports", "dress", "overalls", "hoodie"],
       hairStyles: ["ponytail"],
+      parcels: [],
       coins: 30,
     }),
   );

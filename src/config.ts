@@ -9,3 +9,6 @@ export const HAIR_STYLE_PRICE = 2;
 // A shop outfit that the player does not own costs this many coins.
 // The four start outfits are free.
 export const OUTFIT_PRICE = 4;
+
+// A parcel costs coins. A parcel with a free house costs more than an empty plot.
+export const PARCEL_PRICES = { house: 20, plot: 10 } as const;

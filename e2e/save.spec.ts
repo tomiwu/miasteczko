@@ -44,7 +44,8 @@ test("gives 30 coins once, saves the character and restores it after two reloads
   await page.screenshot({ path: "test-results/save-confirmed.png" });
   const written = await stored(page);
   expect(JSON.parse(written ?? "{}")).toMatchObject({
-    version: 1,
+    version: 2,
+    parcels: [],
     coins: 30,
     hairStyles: ["braids"],
     outfits: ["sweater", "sports", "dress", "overalls"],

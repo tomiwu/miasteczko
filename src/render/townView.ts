@@ -23,6 +23,8 @@ import {
   buildTownScene,
   DECK_HEIGHT,
   hideBlockers,
+  showStrongBorders,
+  signName,
 } from "./townScene";
 
 const FOV = 59;
@@ -59,6 +61,8 @@ export interface TownView {
   isOverhead(): boolean;
   step(deltaSeconds: number): void;
   resize(width: number, height: number): void;
+  // Hides the signs of the parcels that the player owns. Shows the others.
+  setOwned(ids: readonly string[]): void;
   // Puts the character on the square. New and restored visits both start here.
   toSquare(): void;
   // For the test views only. Puts the character in front of a landmark door.
@@ -112,6 +116,12 @@ export function createTownView(
   scene.add(sun);
   const town = buildTownScene(map);
   scene.add(town);
+  // The view takes a sign out of the town for an owned parcel.
+  const signs = new Map(
+    map.parcels
+      .filter((p) => p.owner === null)
+      .map((p) => [p.id, town.getObjectByName(signName(p.id))!]),
+  );
   const marks = buildOverheadMarks(map, routesToSites(map));
   marks.visible = false;
   scene.add(marks);
@@ -226,8 +236,18 @@ export function createTownView(
       return walks;
     },
     setLook: (look) => applyLook(character, look),
+    setOwned(ids): void {
+      for (const [id, sign] of signs) {
+        if (ids.includes(id)) {
+          town.remove(sign);
+        } else {
+          town.add(sign);
+        }
+      }
+    },
     setOverhead(on): void {
       marks.visible = on;
+      showStrongBorders(town, on);
       scene.fog = on ? null : haze;
       // A far camera needs a larger near value. If not, the ground layers flicker.
       camera.near = on ? MARK_CLEARANCE : NEAR;

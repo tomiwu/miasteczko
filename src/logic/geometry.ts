@@ -43,7 +43,8 @@ export function boxContains(box: Box, p: Point, margin = 0): boolean {
   return Math.abs(u) <= box.hu + margin && Math.abs(v) <= box.hv + margin;
 }
 
-function halfExtent(box: Box, axis: Point): number {
+// Half the size of the box along a unit axis.
+export function halfExtent(box: Box, axis: Point): number {
   const cos = Math.cos(box.a);
   const sin = Math.sin(box.a);
   return (

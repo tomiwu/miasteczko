@@ -112,6 +112,7 @@ if (root && viewport) {
         setSceneLabel();
       });
       town.setLook(character.look);
+      town.setOwned(character.parcels);
       tagLook(character.look);
       const view = new URLSearchParams(window.location.search).get("view");
       town.setOverhead(view === "overhead");

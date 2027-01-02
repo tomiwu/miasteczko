@@ -73,6 +73,7 @@ describe("createDraft with a save", () => {
       look: { ...DEFAULT_LOOK, hairStyle: "curls" },
       outfits: ["sweater", "sports", "dress", "overalls"],
       hairStyles: ["curls"],
+      parcels: [],
       coins: 4,
     };
     const draft = createDraft(saved);
@@ -88,6 +89,7 @@ describe("restyle", () => {
     look: { ...DEFAULT_LOOK, hairStyle: "curls" },
     outfits: ["sweater", "sports", "dress", "overalls"],
     hairStyles: ["curls"],
+    parcels: [],
     coins: 4,
   };
 
@@ -107,6 +109,7 @@ describe("restyle", () => {
     expect(next).toMatchObject({
       coins: 2,
       hairStyles: ["curls", "bob"],
+      parcels: [],
       look: { hairStyle: "bob", hairColor: "mint" },
     });
     expect(draft.confirmed()).toBe(next);
@@ -134,6 +137,7 @@ describe("wear", () => {
     look: DEFAULT_LOOK,
     outfits: ["sweater", "sports", "dress", "overalls", "plaid"],
     hairStyles: ["ponytail"],
+    parcels: [],
     coins: 4,
   };
 

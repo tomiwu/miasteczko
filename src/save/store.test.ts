@@ -78,7 +78,7 @@ describe("createSaveStore", () => {
     expect(data.get(SAVE_KEY)).toBe(older);
     store.save(createDraft(loaded).confirm());
     expect(JSON.parse(data.get(SAVE_KEY) ?? "{}")).toMatchObject({
-      version: 1,
+      version: 2,
       coins: 9,
     });
   });

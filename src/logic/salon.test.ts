@@ -8,6 +8,7 @@ const character: Character = {
   look: DEFAULT_LOOK,
   outfits: ["sweater"],
   hairStyles: ["ponytail", "bob"],
+  parcels: [],
   coins: 7,
 };
 

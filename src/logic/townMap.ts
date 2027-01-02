@@ -8,7 +8,9 @@ import {
   type Point,
   type Side,
 } from "./geometry";
+import { buildParcels, type Parcel } from "./parcels";
 import { banksAt, buildRiver, type BankRow } from "./river";
+import { SHOP_SITES } from "./shops";
 
 // One scale for the whole town. One world unit is 1 / SCALE metres.
 export const SCALE = 0.26;
@@ -82,6 +84,8 @@ export interface TownMap {
   readonly landmarks: readonly Landmark[];
   readonly streets: readonly Street[];
   readonly sites: readonly Site[];
+  // Free land for sale. The map lists every parcel as free. A save sets the owner.
+  readonly parcels: readonly Parcel[];
   readonly square: Box;
   readonly market: readonly Box[];
   readonly gardens: readonly Box[];
@@ -396,6 +400,7 @@ function buildMap(): TownMap {
     landmarks,
     streets,
     sites,
+    parcels: [],
     square,
     ...aroundSquare(square),
     beach,
@@ -421,7 +426,28 @@ function buildMap(): TownMap {
   ];
   const market = [...map.market];
   for (const street of streets) streetHouses(street.box, blocked, market);
-  return { ...map, market, trees: buildTrees(map, [...blocked, ...market]) };
+  const parcels = buildParcels({
+    sites,
+    shopSites: Object.values(SHOP_SITES),
+    roads: [...streets.map((s) => s.box), ...paths],
+    blocked: [
+      ...blocked,
+      map.park,
+      ...market,
+      ...map.gardens,
+      ...map.furniture.map((item) => item.box),
+      ...pools,
+    ],
+    river: map.river,
+    bounds: map.bounds,
+  });
+  // Trees keep off each parcel and its access point.
+  const lots = parcels.flatMap((p) => [
+    p.box,
+    { ...p.access, hu: 1, hv: 1, a: 0 },
+  ]);
+  const trees = buildTrees(map, [...blocked, ...market, ...lots]);
+  return { ...map, market, parcels, trees };
 }
 
 export const TOWN: TownMap = buildMap();
