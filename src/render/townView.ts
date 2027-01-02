@@ -37,12 +37,17 @@ const VISIT_GAP = 9;
 const SIGHT_HALF = 0.4;
 // The overhead camera stays above the tallest roof and mark.
 const MARK_CLEARANCE = 20;
+// The target ring lies just above the ground. Its color is not a test mark color.
+const TARGET_COLOR = 0xffe14d;
+const TARGET_LIFT = 0.14;
 
 export interface TownView {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   walker: Walker;
   character: THREE.Group;
+  // The ring on the end of a click route. It is hidden when there is no route.
+  target: THREE.Object3D;
   press(key: string, down: boolean): void;
   // Releases all keys. A page without focus gets no key-up event.
   releaseKeys(): void;
@@ -120,16 +125,30 @@ export function createTownView(
     }),
   );
   scene.add(shadow);
+  const target = new THREE.Mesh(
+    new THREE.RingGeometry(1, 1.8, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: TARGET_COLOR, fog: false }),
+  );
+  target.visible = false;
+  scene.add(target);
 
   // Cut off nearby trees and walls behind the player. Keep the ground in view.
   const camera = new THREE.PerspectiveCamera(FOV, 1, 7.6, haze.far);
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
+  const heightAt = (p: Point): number =>
+    onBridge(map, p) || boxContains(map.castleApproach, p) ? DECK_HEIGHT : 0;
+  // The ring stays on the last route point until the walker arrives.
+  const placeTarget = (): void => {
+    const goal = walker.route.at(-1);
+    target.visible = goal !== undefined;
+    if (goal) {
+      target.position.set(goal.x, heightAt(goal) + TARGET_LIFT, goal.z);
+    }
+  };
   const placeCharacter = (): void => {
-    const deck =
-      onBridge(map, walker) || boxContains(map.castleApproach, walker);
-    character.position.set(walker.x, deck ? DECK_HEIGHT : 0, walker.z);
+    character.position.set(walker.x, heightAt(walker), walker.z);
     shadow.position.copy(character.position).y += 0.09;
     character.rotation.y = walker.heading;
   };
@@ -163,6 +182,7 @@ export function createTownView(
   };
   const place = (): void => {
     placeCharacter();
+    placeTarget();
     if (marks.visible) {
       placeOverhead();
     } else {
@@ -174,6 +194,7 @@ export function createTownView(
     camera,
     walker,
     character,
+    target,
     press(key, down): void {
       if (down && !doors.open()) {
         keys.add(key);
@@ -188,7 +209,10 @@ export function createTownView(
       }
       raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
       const hit = raycaster.ray.intersectPlane(ground, new THREE.Vector3());
-      return hit !== null && walkTo(router, walker, { x: hit.x, z: hit.z });
+      const walks =
+        hit !== null && walkTo(router, walker, { x: hit.x, z: hit.z });
+      placeTarget();
+      return walks;
     },
     setLook: (look) => applyLook(character, look),
     setOverhead(on): void {
