@@ -8,11 +8,13 @@ export interface WardrobeActions {
   // The confirmed character. It is always there before the player reaches a shop.
   confirmed(): Look | undefined;
   look(): Look;
+  coins(): number;
   // The price of an outfit. It is 0 for an outfit that the player owns.
   outfitPrice(outfit: string): number;
   // Shows a look on the 3D character. It does not change the save.
   previewOutfit(look: Look): void;
-  // Wears an owned outfit. Returns undefined for an outfit that is not owned.
+  // Wears the outfit. A new outfit costs coins once.
+  // Returns undefined when the balance is too low.
   wearOutfit(outfit: string): Look | undefined;
 }
 
@@ -41,9 +43,12 @@ function tag(price: number): { text: string; label: string } {
 }
 
 // The fitting room. The preview changes only the 3D character and it is free.
-// Only a confirm of an owned outfit changes the save.
+// Only a confirm changes the save. It buys a new outfit once.
 // A cancel or an exit drops the preview.
-export function buildWardrobe(actions: WardrobeActions): Wardrobe {
+export function buildWardrobe(
+  actions: WardrobeActions,
+  onBought: () => void,
+): Wardrobe {
   const node = element("div", "mirror wardrobe", "wardrobe");
   const panel = element("div", "choice-panel panel-hair", "wardrobe-panel");
   let outfit = "";
@@ -62,6 +67,7 @@ export function buildWardrobe(actions: WardrobeActions): Wardrobe {
     STRINGS.confirm,
     () => {
       actions.wearOutfit(outfit);
+      onBought();
       paint();
     },
   );
@@ -84,10 +90,13 @@ export function buildWardrobe(actions: WardrobeActions): Wardrobe {
       badge.setAttribute("aria-label", label);
     }
     group.refresh(outfit);
-    // An outfit that is not owned stays a preview. Buying comes later.
-    confirm.disabled = !changed || price > 0;
+    // A low balance keeps a new outfit as a preview.
+    const locked = price > actions.coins();
+    confirm.disabled = !changed || locked;
     cancel.disabled = !changed;
-    note.textContent = `${pick(SHOP_OUTFITS, outfit).label} ${tag(price).text}`;
+    const lock = `${STRINGS.mirror.lockedIcon} ${STRINGS.mirror.locked}`;
+    const mark = locked ? lock : tag(price).text;
+    note.textContent = `${pick(SHOP_OUTFITS, outfit).label} ${mark}`;
     actions.previewOutfit({ ...look, outfit });
   }
   function change(next: string): void {

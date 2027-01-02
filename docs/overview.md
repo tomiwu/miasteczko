@@ -68,14 +68,32 @@ Every outfit button shows a heart when the player owns the outfit, or a price of
 The note under the mirror shows the name of the outfit with the same heart or price.
 
 A preview changes only the 3D character. It never changes the balance or the save.
-The confirm button wears an owned outfit for free and keeps it in the town and in the save.
-An outfit for sale stays a preview and the confirm button stays locked. Buying comes in a later issue.
+The note shows the price before the confirm. A lock shows a low balance.
+The confirm button wears the outfit and keeps it in the town and in the save.
+A new outfit costs 4 coins once. The outfit, the look and the balance change together.
+The game saves the whole result. An owned outfit is free, so a second visit can wear any owned outfit.
+A low balance keeps a new outfit as a preview. Exact funds are enough.
 The cancel button and the exit button drop an unfinished preview. They are free.
 The rules are in `src/logic/wardrobe.ts`. The price uses the shared rule in `src/logic/purchase.ts`.
 The creator offers the four start outfits only, so a new character never starts in an extra outfit.
 The `e2e/wardrobe.spec.ts` test previews all eight outfits and checks that the balance stays the same.
 It captures the shop view, wears an owned outfit and checks the town after a reload.
-After deployment, check the fitting room on the live site and record the result.
+
+### Full MVP path check
+
+The `e2e/mvp.spec.ts` test runs the release build in Playwright.
+It starts a new character with 30 coins, walks to the salon and the shop,
+and buys one hair style and one outfit. It reloads at the square and checks both changes and 24 coins.
+Then it buys all other styles and outfits and checks 4 coins and the save.
+It wears a start outfit for free on a second visit, reloads and captures the final town view.
+
+### Live check
+
+After the first deployment, open the live site in a fresh browser profile and repeat this path.
+Check the town, the mirror, the fitting room, both purchases, the reload and the balance of 24 coins.
+Then buy the rest and check the balance of 4 coins.
+Live result: not recorded yet. The deployment has not run for this change.
+Record the revision and the result here after the deployment.
 
 ### Sound
 
