@@ -126,9 +126,30 @@ describe("town scene", () => {
         0,
         1,
       );
-      for (const height of [1, 2.1]) {
-        ray.ray.origin.y = relief.ground(box) + height;
+      // Measure from the feet of the player. The low ray finds a door that floats.
+      for (const height of [0.1, 1, 2.1]) {
+        ray.ray.origin.y = relief.walk(door) + height;
         expect(ray.intersectObject(scene)[0]?.object.name).toBe("door");
+      }
+    }
+  });
+
+  it("extends each outline down to the ground with its wall", () => {
+    const v = new THREE.Vector3();
+    const shells = scene.children
+      .filter((child) => child.userData["solids"])
+      .flatMap(meshes)
+      .filter((m) => m.parent instanceof THREE.Mesh && m.parent.name)
+      // The door has a scaled copy of its own shape as an outline.
+      .filter((m) => m.parent!.name !== "door")
+      .filter((m) => (m.material as THREE.Material).side === THREE.BackSide);
+    expect(shells.length).toBeGreaterThan(20);
+    for (const m of shells) {
+      const p = m.geometry.getAttribute("position");
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) > 0.001) continue;
+        v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+        expect(v.y, m.parent!.name).toBeLessThan(relief.ground(v));
       }
     }
   });

@@ -387,21 +387,32 @@ function building(
     mesh.position.y -= group.position.y;
   }
   group.add(...models);
-  buildDoor(solids[0]!, door, group);
+  // The ground at the door can be lower or higher than at the centre.
+  const entrance = new THREE.Group();
+  entrance.position.y = relief.walk(door) - group.position.y - SINK;
+  buildDoor(solids[0]!, door, entrance);
+  group.add(entrance);
   parent.add(group);
 }
 
+// Put each base a small distance below the ground. Then a slope shows no gap.
+const SINK = 0.08;
+
 // Keep the roof level. Extend the bottom of a wall or a leg down the slope.
+// The outline is a child mesh. Extend it with the wall.
 function stand(mesh: THREE.Mesh, relief: Relief) {
   const base = relief.ground(mesh.position);
   mesh.position.y = base;
   mesh.updateMatrix();
-  const pos = mesh.geometry.getAttribute("position");
   const point = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    if (Math.abs(pos.getY(i)) > 0.001) continue;
-    point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrix);
-    pos.setY(i, Math.min(0, relief.ground(point) - base) - 0.08);
+  for (const { geometry } of [mesh, ...(mesh.children as THREE.Mesh[])]) {
+    const pos = geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y > 0.001) continue;
+      point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrix);
+      pos.setY(i, y + Math.min(0, relief.ground(point) - base) - SINK);
+    }
   }
 }
 
